@@ -1684,8 +1684,9 @@ document.addEventListener("focusout", () => { if(fOpen) setTimeout(() => { if(!f
     try{ const n = m.el.value.length; m.el.setSelectionRange(n, n); }catch(err){}
   }, {passive: false, capture: true});
 }
-/* 項目名(ラベル)を押しても入力欄はアクティブにしない。標準の動き(ラベルから入力欄へフォーカス)だと、先にシートを持ち上げる前にiPhoneが画面を押し上げてしまう */
-document.addEventListener("click", e => { const l = e.target.closest && e.target.closest("#fsheet label[for]"); if(!l) return; const t = document.getElementById(l.getAttribute("for")); if(t && t.matches("input:not([type=checkbox]):not([type=radio]), textarea")) e.preventDefault(); }, true);
+/* 項目名(ラベル)を押しても、入力欄・プルダウン・日付の欄はアクティブにしない(全画面共通)。標準の動き(ラベルから入力欄へフォーカス)だと、シートではiPhoneが画面を押し上げてしまうため。
+   チェックボックス・ラジオ・ファイル選択(「撮影」「写真を選ぶ」など)の項目名は、従来どおり押して使える */
+document.addEventListener("click", e => { const l = e.target.closest && e.target.closest("label"); if(!l) return; const t = l.control; if(!t || e.target === t || ["checkbox", "radio", "file"].includes(t.type)) return; e.preventDefault(); }, true);
 if(window.visualViewport){ visualViewport.addEventListener("resize", () => { syncFsheet(); }); visualViewport.addEventListener("scroll", () => { syncFsheet(); }); }
 function bindFilter(){
   { /* 絞り込みシートの開閉・クリア、チップの×。シートは再描画しても、開いたまま・スクロール位置そのままにする */
@@ -2907,7 +2908,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.14</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.16</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
