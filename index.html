@@ -1540,7 +1540,7 @@ function kwFlush(){ let ch = false; KW_FIELDS.forEach(F => { const i = $("#kwi_"
 function kwEnsure(f){
   const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(!i || !fb || !fOpen) return;
   const box = $("#kwsug_" + f), s = box && box.querySelector(".sugg"), vv = window.visualViewport;
-  const vb = vv ? vv.offsetTop + vv.height : innerHeight, b = fb.getBoundingClientRect(), bb = Math.min(b.bottom, vb);
+  const vb = fsVb || (vv ? vv.offsetTop + vv.height : innerHeight), b = fb.getBoundingClientRect(), bb = Math.min(b.bottom, vb);
   const r = i.getBoundingClientRect();
   const need = r.bottom + 16 + (s ? 96 : 0) - bb, maxUp = r.top - (b.top + 8);
   if(need > 0) fb.scrollTop += Math.min(need, Math.max(0, maxUp));
@@ -1571,7 +1571,7 @@ function kwReveal(f){
   const go = () => {
     const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(!i || !fb || !fOpen) return;
     const r = i.getBoundingClientRect(), b = fb.getBoundingClientRect(), vv = window.visualViewport;
-    const bottom = Math.min(b.bottom, vv ? vv.offsetTop + vv.height : innerHeight);
+    const bottom = Math.min(b.bottom, fsVb || (vv ? vv.offsetTop + vv.height : innerHeight));
     if(r.bottom + 16 > bottom) fb.scrollTop += r.bottom + 16 - bottom; /* 下に隠れているぶんだけ上へ */
     else if(r.top - 56 < b.top) fb.scrollTop -= b.top - (r.top - 56); /* 上に出すぎているときは、見出し(含む/含まない/一致)が見える位置まで戻す */
     fsScroll = fb.scrollTop;
@@ -1593,7 +1593,7 @@ function bindKw(){
   });
   document.querySelectorAll("#fsheet .kwsug").forEach(box => {
     box.addEventListener("pointerdown", e => e.preventDefault()); /* 候補を押しても、入力欄のフォーカスは外さない */
-    box.addEventListener("click", e => { const b = e.target.closest("[data-kwc]"); if(!b) return; e.preventDefault(); const f = box.id.replace("kwsug_", ""), c = box._c && box._c[Number(b.dataset.kwc)]; if(!c) return; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; const i = $("#kwi_" + f); if(!i) return; i.value = c.name; kwDraft[f] = c.name; /* 候補を選んだら、入力欄に入れるだけ(チップへの追加は「追加」ボタン・Enterで行う) */ i.focus(); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} kwShowSugg(f, i.value); });
+    box.addEventListener("click", e => { const b = e.target.closest("[data-kwc]"); if(!b) return; e.preventDefault(); const f = box.id.replace("kwsug_", ""), c = box._c && box._c[Number(b.dataset.kwc)]; if(!c) return; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; const i = $("#kwi_" + f); if(!i) return; i.value = c.name; kwDraft[f] = c.name; /* 候補を選んだら、入力欄に入れるだけ(チップへの追加は「追加」ボタン・Enterで行う)。候補の一覧は閉じて、そのまま続けて編集できるようにする */ i.focus(); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} box.innerHTML = ""; box._c = []; kwEnsure(f); });
   });
   if(kwFocus){ const f = kwFocus; kwFocus = ""; const i = $("#kwi_" + f); if(i && fOpen){ i.focus(); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} kwShowSugg(f, i.value); kwReveal(f); } }
 }
@@ -1650,16 +1650,24 @@ document.addEventListener("click", e => { if(!msOpen || !document.contains(e.tar
 document.addEventListener("scroll", e => { const t = e.target; if(t && t.classList && t.classList.contains("fsheet-body")) fsScroll = t.scrollTop; }, true);
 /* 絞り込みシートをキーボードの上に乗せる: キーボードが出るとiPhoneは画面全体を押し上げたり、押し上げずにフッター(クリア・完了)をキーボードの裏に残したりする。
    見えている範囲(visualViewport)にシートの位置と高さを合わせて、フッターと入力欄がいつも見えるようにする */
+let fsVb = 0; /* シートの中で、キーボードに隠れずに見える下端(画面上の位置)。キーボードが出ていないときは0 */
+function fsTyping(){ const a = document.activeElement; return !!(a && a.closest && a.closest("#fsheet") && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")); }
 function syncFsheet(){
   const fs = $("#fsheet"); if(!fs) return;
   const vv = window.visualViewport;
-  if(!fOpen || !vv){ fs.style.removeProperty("--kbb"); fs.style.removeProperty("--kbh"); fs.classList.remove("kb"); return; }
-  const kb = window.innerHeight - vv.height - vv.offsetTop > 120 || window.innerHeight - vv.height > 120; /* キーボードが出ているか */
-  if(kb){ fs.style.setProperty("--kbb", Math.max(0, window.innerHeight - vv.offsetTop - vv.height) + "px"); fs.style.setProperty("--kbh", vv.height + "px"); } /* シート全体(後ろの暗幕も)は画面いっぱいのまま、箱だけを見えている範囲の下端に合わせる */
-  else { fs.style.removeProperty("--kbb"); fs.style.removeProperty("--kbh"); }
-  fs.classList.toggle("kb", kb);
-  { const a = document.activeElement; if(kb && a && a.dataset && a.dataset.kwi) kwEnsure(a.dataset.kwi); } /* キーボードの上に乗せるときは、下の安全領域の余白は要らない */
+  fsVb = 0;
+  if(fOpen){
+    const real = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
+    if(real > 120) fsVb = vv.offsetTop + vv.height; /* 見える範囲が縮んで報告されるとき */
+    else if(fsTyping()) fsVb = Math.round(window.innerHeight * 0.5); /* 縮んで報告されないとき(キーボードが重なるだけ)は、キーボードと✓バーの高さを画面の半分と見て避ける */
+  }
+  if(!fOpen || !fsVb){ fs.style.removeProperty("--kbb"); fs.style.removeProperty("--kbh"); fs.classList.remove("kb"); return; }
+  fs.style.setProperty("--kbb", Math.max(0, window.innerHeight - fsVb) + "px"); fs.style.setProperty("--kbh", fsVb + "px"); /* シート全体(後ろの暗幕も)は画面いっぱいのまま、箱だけを見えている範囲の下端に合わせる */
+  fs.classList.add("kb");
+  { const a = document.activeElement; if(a && a.dataset && a.dataset.kwi) kwEnsure(a.dataset.kwi); }
 }
+document.addEventListener("focusin", () => { if(fOpen){ syncFsheet(); setTimeout(syncFsheet, 120); setTimeout(syncFsheet, 400); } });
+document.addEventListener("focusout", () => { if(fOpen) setTimeout(syncFsheet, 60); });
 if(window.visualViewport){ visualViewport.addEventListener("resize", () => { syncFsheet(); }); visualViewport.addEventListener("scroll", () => { syncFsheet(); }); }
 function bindFilter(){
   { /* 絞り込みシートの開閉・クリア、チップの×。シートは再描画しても、開いたまま・スクロール位置そのままにする */
@@ -2881,7 +2889,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.11</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.12</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
