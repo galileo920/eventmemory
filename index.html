@@ -140,6 +140,7 @@ label{display:block;margin-top:14px;font-size:12px;color:var(--sub);font-weight:
 .qrow .search::placeholder{font-size:13px}
 .chips .fbtn{height:30px;border-radius:999px;padding:0 12px}
 .fbtn.on{border-color:var(--accent)}
+.fbtn:disabled{opacity:.45;cursor:default} /* イベントの読み込み中は、絞り込みを開けない */
 .fbadge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px}
 .chip{display:inline-flex;align-items:center;gap:2px;max-width:100%;background:var(--accent-soft);border-radius:999px;padding:3px 3px 3px 10px;font-size:12px}
@@ -1518,7 +1519,7 @@ function activeChips(){
   return c;
 }
 const FUNNEL = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>`;
-const fBtn = () => { const n = activeChips().length; return `<button type="button" class="fbtn${n ? " on" : ""}" id="fOpen" aria-haspopup="dialog">${FUNNEL}<span>絞り込み</span>${n ? `<span class="fbadge">${n}</span>` : ""}</button>`; };
+const fBtn = () => { const n = activeChips().length; return `<button type="button" class="fbtn${n ? " on" : ""}" id="fOpen" aria-haspopup="dialog"${loaded ? "" : " disabled"}>${FUNNEL}<span>絞り込み</span>${n ? `<span class="fbadge">${n}</span>` : ""}</button>`; };
 /* 出演者・会場・タグの欄: 「含む/含まない」を選んでキーワードを入力→「追加」(Enterでも可)。入力中は登録済みの名前を候補に出す */
 function kwSection(){
   return KW_FIELDS.map(F => {
@@ -1582,7 +1583,7 @@ function bindKw(){
   document.querySelectorAll("#app [data-kwe]").forEach(el => { el.onclick = () => kwEdit(el.dataset.kwe); el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); kwEdit(el.dataset.kwe); } }; });
   document.querySelectorAll("#fsheet [data-kwm]").forEach(b => b.onclick = () => { const [f, m] = b.dataset.kwm.split(":"); kwMode[f] = m; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; kwDraft[f] = ($("#kwi_" + f) || {}).value || ""; render(); });
   document.querySelectorAll("#fsheet [data-kwdel]").forEach(b => b.onclick = () => { const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; KW_FIELDS.forEach(F => { const i = $("#kwi_" + F.f); if(i) kwDraft[F.f] = i.value; }); fKw = fKw.filter(k => kwKey(k) !== b.dataset.kwdel); render(); });
-  const doAdd = f => { const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; KW_FIELDS.forEach(F => { const x = $("#kwi_" + F.f); if(x) kwDraft[F.f] = x.value; }); if(!kwAdd(f, i ? i.value : "")) return; kwFocus = f; render(); };
+  const doAdd = f => { const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; KW_FIELDS.forEach(F => { const x = $("#kwi_" + F.f); if(x) kwDraft[F.f] = x.value; }); if(!kwAdd(f, i ? i.value : "")) return; /* 追加したら入力欄は非アクティブにする(キーボードを閉じて、シートを元の位置に戻す) */ fsPre = false; { const ac = document.activeElement; if(ac && ac.blur) ac.blur(); } render(); setTimeout(syncFsheet, 80); };
   document.querySelectorAll("#fsheet [data-kwa]").forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => doAdd(b.dataset.kwa); });
   document.querySelectorAll("#fsheet [data-kwi]").forEach(i => {
     const f = i.dataset.kwi;
@@ -1593,9 +1594,9 @@ function bindKw(){
   });
   document.querySelectorAll("#fsheet .kwsug").forEach(box => {
     box.addEventListener("pointerdown", e => e.preventDefault()); /* 候補を押しても、入力欄のフォーカスは外さない */
-    box.addEventListener("click", e => { const b = e.target.closest("[data-kwc]"); if(!b) return; e.preventDefault(); const f = box.id.replace("kwsug_", ""), c = box._c && box._c[Number(b.dataset.kwc)]; if(!c) return; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; const i = $("#kwi_" + f); if(!i) return; i.value = c.name; kwDraft[f] = c.name; /* 候補を選んだら、入力欄に入れるだけ(チップへの追加は「追加」ボタン・Enterで行う)。候補の一覧は閉じて、そのまま続けて編集できるようにする */ i.focus(); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} box.innerHTML = ""; box._c = []; kwEnsure(f); });
+    box.addEventListener("click", e => { const b = e.target.closest("[data-kwc]"); if(!b) return; e.preventDefault(); const f = box.id.replace("kwsug_", ""), c = box._c && box._c[Number(b.dataset.kwc)]; if(!c) return; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; const i = $("#kwi_" + f); if(!i) return; i.value = c.name; kwDraft[f] = c.name; /* 候補を選んだら、入力欄に入れるだけ(チップへの追加は「追加」ボタン・Enterで行う)。変換中のまま値を書き換えると入力が固まるので、入力欄は非アクティブにする(続けて直すときは、もう一度入力欄を押す) */ i.blur(); box.innerHTML = ""; box._c = []; setTimeout(syncFsheet, 80); });
   });
-  if(kwFocus){ const f = kwFocus; kwFocus = ""; const i = $("#kwi_" + f); if(i && fOpen){ i.focus(); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} kwShowSugg(f, i.value); kwReveal(f); } }
+  if(kwFocus){ const f = kwFocus; kwFocus = ""; const i = $("#kwi_" + f); if(i && fOpen){ fsPre = true; syncFsheet(); kwEnsure(f); /* 再描画のあとも、先にシートを持ち上げてからフォーカスする(画面全体が押し上げられないように) */ i.focus({preventScroll: true}); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} syncFsheet(); kwShowSugg(f, i.value); kwReveal(f); } }
 }
 /* 日付指定(年を問わず、月日だけで絞り込む)の入力欄: 選んだ月日をチップで見せ、「日付を追加」で月・日のホイールを開く */
 function daysUI(){
@@ -1650,7 +1651,7 @@ document.addEventListener("click", e => { if(!msOpen || !document.contains(e.tar
 document.addEventListener("scroll", e => { const t = e.target; if(t && t.classList && t.classList.contains("fsheet-body")) fsScroll = t.scrollTop; }, true);
 /* 絞り込みシートをキーボードの上に乗せる: キーボードが出るとiPhoneは画面全体を押し上げたり、押し上げずにフッター(クリア・完了)をキーボードの裏に残したりする。
    見えている範囲(visualViewport)にシートの位置と高さを合わせて、フッターと入力欄がいつも見えるようにする */
-let fsVb = 0; /* シートの中で、キーボードに隠れずに見える下端(画面上の位置)。キーボードが出ていないときは0 */
+let fsVb = 0, fsPre = false; /* fsPre: 入力欄を押した直後(キーボードが出る前)に、先にシートを持ち上げるための印 */
 function fsTyping(){ const a = document.activeElement; return !!(a && a.closest && a.closest("#fsheet") && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")); }
 function syncFsheet(){
   const fs = $("#fsheet"); if(!fs) return;
@@ -1659,7 +1660,7 @@ function syncFsheet(){
   if(fOpen){
     const real = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
     if(real > 120) fsVb = vv.offsetTop + vv.height; /* 見える範囲が縮んで報告されるとき */
-    else if(fsTyping()) fsVb = Math.round(window.innerHeight * 0.5); /* 縮んで報告されないとき(キーボードが重なるだけ)は、キーボードと✓バーの高さを画面の半分と見て避ける */
+    else if(fsTyping() || fsPre) fsVb = Math.round(window.innerHeight * 0.5); /* 縮んで報告されないとき(キーボードが重なるだけ)は、キーボードと✓バーの高さを画面の半分と見て避ける */
   }
   if(!fOpen || !fsVb){ fs.style.removeProperty("--kbb"); fs.style.removeProperty("--kbh"); fs.classList.remove("kb"); return; }
   fs.style.setProperty("--kbb", Math.max(0, window.innerHeight - fsVb) + "px"); fs.style.setProperty("--kbh", fsVb + "px"); /* シート全体(後ろの暗幕も)は画面いっぱいのまま、箱だけを見えている範囲の下端に合わせる */
@@ -1667,7 +1668,22 @@ function syncFsheet(){
   { const a = document.activeElement; if(a && a.dataset && a.dataset.kwi) kwEnsure(a.dataset.kwi); }
 }
 document.addEventListener("focusin", () => { if(fOpen){ syncFsheet(); setTimeout(syncFsheet, 120); setTimeout(syncFsheet, 400); } });
-document.addEventListener("focusout", () => { if(fOpen) setTimeout(syncFsheet, 60); });
+document.addEventListener("focusout", () => { if(fOpen) setTimeout(() => { if(!fsTyping()) fsPre = false; syncFsheet(); }, 60); });
+/* 入力欄を押したとき: 先にシートをキーボードの上へ持ち上げてから入力欄にフォーカスする。
+   先にフォーカスするとiPhoneが「入力欄がキーボードに隠れる」と見て画面全体を押し上げ、シートが画面の外へ行ってしまうため */
+{
+  let t0 = null;
+  document.addEventListener("touchstart", e => {
+    const el = fOpen && e.touches.length === 1 && !msOpen && e.target.closest ? e.target.closest("#fsheet input:not([type=checkbox]):not([type=radio])") : null;
+    t0 = el && document.activeElement !== el ? {el, x: e.touches[0].clientX, y: e.touches[0].clientY} : null;
+  }, {passive: true, capture: true});
+  document.addEventListener("touchend", e => {
+    if(!t0) return; const m = t0, c = e.changedTouches[0]; t0 = null;
+    if(Math.hypot(c.clientX - m.x, c.clientY - m.y) > 10) return; /* なぞっただけ(スクロール)のときは何もしない */
+    e.preventDefault(); fsPre = true; syncFsheet(); if(m.el.dataset.kwi) kwEnsure(m.el.dataset.kwi); /* 先に入力欄が見える位置へ動かす */ m.el.focus({preventScroll: true}); syncFsheet(); setTimeout(syncFsheet, 150); setTimeout(syncFsheet, 450);
+    try{ const n = m.el.value.length; m.el.setSelectionRange(n, n); }catch(err){}
+  }, {passive: false, capture: true});
+}
 if(window.visualViewport){ visualViewport.addEventListener("resize", () => { syncFsheet(); }); visualViewport.addEventListener("scroll", () => { syncFsheet(); }); }
 function bindFilter(){
   { /* 絞り込みシートの開閉・クリア、チップの×。シートは再描画しても、開いたまま・スクロール位置そのままにする */
@@ -2889,7 +2905,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.12</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.13</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
