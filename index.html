@@ -161,7 +161,8 @@ body.fs-lock #scroller{overflow:hidden} /* 絞り込みシートを開いてい�
 .fsheet .msel{position:relative}
 .fsheet .mpanel{position:static;left:auto;right:auto;min-width:0;width:auto;max-width:none;max-height:260px;margin-top:4px;box-shadow:none}
 .fsheet .filters{margin-bottom:10px}
-.fsheet.kb .fsheet-box{padding-bottom:0}
+.fsheet.kb .fsheet-box{bottom:var(--kbb,0px);padding-bottom:0;max-height:min(84dvh,calc(var(--kbh,100vh) - env(safe-area-inset-top,0px) - 16px));box-shadow:0 -6px 24px rgba(0,0,0,.25),0 300px 0 0 var(--surface)} /* キーボードの上に乗せる。下の隙間(キーボード上の✓バーの裏)は、シートと同じ色で埋めて後ろの画面を見せない */
+.kwsug .sugg{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .fsheet-ft{display:flex;gap:10px;padding:10px var(--gutter-r) 10px var(--gutter-l);border-top:1px solid var(--line)}
 .fsheet-ft .btn{margin:0;flex:1}
 .fsheet-hd .fsn{margin-left:6px;font-size:13px;font-weight:500;color:var(--sub)}
@@ -1535,12 +1536,24 @@ function kwAdd(f, text){
 }
 /* 入力欄に書いたまま「完了」で閉じたときも、そのキーワードを反映する */
 function kwFlush(){ let ch = false; KW_FIELDS.forEach(F => { const i = $("#kwi_" + F.f), v = i ? i.value : kwDraft[F.f]; if(String(v || "").trim() && kwAdd(F.f, v)) ch = true; }); return ch; }
+/* 入力欄を見える範囲に保ち、候補の一覧は残りの高さに収める(候補が多くても入力欄が上に押し出されない) */
+function kwEnsure(f){
+  const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(!i || !fb || !fOpen) return;
+  const box = $("#kwsug_" + f), s = box && box.querySelector(".sugg"), vv = window.visualViewport;
+  const vb = vv ? vv.offsetTop + vv.height : innerHeight, b = fb.getBoundingClientRect(), bb = Math.min(b.bottom, vb);
+  const r = i.getBoundingClientRect();
+  const need = r.bottom + 16 + (s ? 96 : 0) - bb, maxUp = r.top - (b.top + 8);
+  if(need > 0) fb.scrollTop += Math.min(need, Math.max(0, maxUp));
+  else if(r.top - 56 < b.top) fb.scrollTop -= b.top - (r.top - 56);
+  if(s){ const t = s.getBoundingClientRect().top; s.style.maxHeight = Math.max(72, Math.min(220, bb - t - 8)) + "px"; }
+  fsScroll = fb.scrollTop;
+}
 function kwShowSugg(f, typed){
   const box = $("#kwsug_" + f); if(!box) return;
   const c = kwCands(f, typed);
   box.innerHTML = c.length ? `<div class="sugg">${c.map((x, i) => `<button type="button" data-kwc="${i}">${esc(x.name)}</button>`).join("")}</div>` : "";
   box._c = c;
-  if(c.length) box.scrollIntoView({block: "nearest"}); /* 候補が見えるところまでシートを送る */
+  if(c.length){ kwEnsure(f); setTimeout(() => kwEnsure(f), 150); } /* 入力欄は見えたまま、候補は残りの高さの中でスクロールさせる */
 }
 /* 設定済みのキーワードのチップ(絞り込みシート・上のチップ行)を押すと、そのチップを外して入力欄に戻し、条件(含む/含まない/一致)もそのチップのものにする。入力欄に書きかけがあれば、先にチップとして追加して消えないようにする */
 function kwEdit(key){
@@ -1640,11 +1653,12 @@ document.addEventListener("scroll", e => { const t = e.target; if(t && t.classLi
 function syncFsheet(){
   const fs = $("#fsheet"); if(!fs) return;
   const vv = window.visualViewport;
-  if(!fOpen || !vv){ fs.style.top = ""; fs.style.bottom = ""; fs.style.height = ""; fs.classList.remove("kb"); return; }
+  if(!fOpen || !vv){ fs.style.removeProperty("--kbb"); fs.style.removeProperty("--kbh"); fs.classList.remove("kb"); return; }
   const kb = window.innerHeight - vv.height - vv.offsetTop > 120 || window.innerHeight - vv.height > 120; /* キーボードが出ているか */
-  if(kb){ fs.style.top = vv.offsetTop + "px"; fs.style.bottom = "auto"; fs.style.height = vv.height + "px"; }
-  else { fs.style.top = ""; fs.style.bottom = ""; fs.style.height = ""; }
-  fs.classList.toggle("kb", kb); /* キーボードの上に乗せるときは、下の安全領域の余白は要らない */
+  if(kb){ fs.style.setProperty("--kbb", Math.max(0, window.innerHeight - vv.offsetTop - vv.height) + "px"); fs.style.setProperty("--kbh", vv.height + "px"); } /* シート全体(後ろの暗幕も)は画面いっぱいのまま、箱だけを見えている範囲の下端に合わせる */
+  else { fs.style.removeProperty("--kbb"); fs.style.removeProperty("--kbh"); }
+  fs.classList.toggle("kb", kb);
+  { const a = document.activeElement; if(kb && a && a.dataset && a.dataset.kwi) kwEnsure(a.dataset.kwi); } /* キーボードの上に乗せるときは、下の安全領域の余白は要らない */
 }
 if(window.visualViewport){ visualViewport.addEventListener("resize", () => { syncFsheet(); }); visualViewport.addEventListener("scroll", () => { syncFsheet(); }); }
 function bindFilter(){
@@ -2867,7 +2881,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.10</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.11</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
