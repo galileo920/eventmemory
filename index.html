@@ -162,7 +162,6 @@ body.fs-lock #scroller{overflow:hidden} /* 絞り込みシートを開いてい�
 .fsheet .msel{position:relative}
 .fsheet .mpanel{position:static;left:auto;right:auto;min-width:0;width:auto;max-width:none;max-height:260px;margin-top:4px;box-shadow:none}
 .fsheet .filters{margin-bottom:10px}
-.kwsug .sugg{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .fsheet-ft{display:flex;gap:10px;padding:10px var(--gutter-r) 10px var(--gutter-l);border-top:1px solid var(--line)}
 .fsheet-ft .btn{margin:0;flex:1}
 .fsheet-hd .fsn{margin-left:6px;font-size:13px;font-weight:500;color:var(--sub)}
@@ -1536,24 +1535,11 @@ function kwAdd(f, text){
 }
 /* 入力欄に書いたまま「完了」で閉じたときも、そのキーワードを反映する */
 function kwFlush(){ let ch = false; KW_FIELDS.forEach(F => { const i = $("#kwi_" + F.f), v = i ? i.value : kwDraft[F.f]; if(String(v || "").trim() && kwAdd(F.f, v)) ch = true; }); return ch; }
-/* 入力欄を見える範囲に保ち、候補の一覧は残りの高さに収める(候補が多くても入力欄が上に押し出されない) */
-function kwEnsure(f){
-  const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(!i || !fb || !fOpen) return;
-  const box = $("#kwsug_" + f), s = box && box.querySelector(".sugg"), vv = window.visualViewport;
-  const vb = vv ? vv.offsetTop + vv.height : innerHeight, b = fb.getBoundingClientRect(), bb = Math.min(b.bottom, vb);
-  const r = i.getBoundingClientRect();
-  const need = r.bottom + 16 + (s ? 96 : 0) - bb, maxUp = r.top - (b.top + 8);
-  if(need > 0) fb.scrollTop += Math.min(need, Math.max(0, maxUp));
-  else if(r.top - 56 < b.top) fb.scrollTop -= b.top - (r.top - 56);
-  if(s){ const t = s.getBoundingClientRect().top; s.style.maxHeight = Math.max(72, Math.min(220, bb - t - 8)) + "px"; }
-  fsScroll = fb.scrollTop;
-}
 function kwShowSugg(f, typed){
   const box = $("#kwsug_" + f); if(!box) return;
   const c = kwCands(f, typed);
   box.innerHTML = c.length ? `<div class="sugg">${c.map((x, i) => `<button type="button" data-kwc="${i}">${esc(x.name)}</button>`).join("")}</div>` : "";
   box._c = c;
-  if(c.length){ kwEnsure(f); setTimeout(() => kwEnsure(f), 150); } /* 入力欄は見えたまま、候補は残りの高さの中でスクロールさせる */
 }
 /* 設定済みのキーワードのチップ(絞り込みシート・上のチップ行)を押すと、そのチップを外して入力欄に戻し、条件(含む/含まない/一致)もそのチップのものにする。入力欄に書きかけがあれば、先にチップとして追加して消えないようにする */
 function kwEdit(key){
@@ -1565,18 +1551,6 @@ function kwEdit(key){
   kwMode[f] = k.x ? "eq" : k.m; kwDraft[f] = k.t; kwFocus = f;
   if(!fOpen){ document.body.classList.add("fs-lock"); fOpen = true; fsScroll = 0; } /* 上のチップから押したときは、絞り込みシートを開いて入力欄へ */
   render();
-}
-/* 出演者・会場・タグは絞り込みシートの下のほうにあり、キーボードが出ると入力欄が隠れやすい。入力欄が見える位置まで、必要な分だけスクロールする(余白は足さず、動かしすぎない)。キーボードが出て画面の高さが変わったあとにも合わせ直す */
-function kwReveal(f){
-  const go = () => {
-    const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(!i || !fb || !fOpen) return;
-    const r = i.getBoundingClientRect(), b = fb.getBoundingClientRect(), vv = window.visualViewport;
-    const bottom = Math.min(b.bottom, vv ? vv.offsetTop + vv.height : innerHeight);
-    if(r.bottom + 16 > bottom) fb.scrollTop += r.bottom + 16 - bottom; /* 下に隠れているぶんだけ上へ */
-    else if(r.top - 56 < b.top) fb.scrollTop -= b.top - (r.top - 56); /* 上に出すぎているときは、見出し(含む/含まない/一致)が見える位置まで戻す */
-    fsScroll = fb.scrollTop;
-  };
-  go(); setTimeout(go, 120); setTimeout(go, 380);
 }
 function bindKw(){
   document.querySelectorAll("#app [data-kwe]").forEach(el => { el.onclick = () => kwEdit(el.dataset.kwe); el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); kwEdit(el.dataset.kwe); } }; });
@@ -1595,7 +1569,7 @@ function bindKw(){
     box.addEventListener("pointerdown", e => e.preventDefault()); /* 候補を押しても、入力欄のフォーカスは外さない */
     box.addEventListener("click", e => { const b = e.target.closest("[data-kwc]"); if(!b) return; e.preventDefault(); const f = box.id.replace("kwsug_", ""), c = box._c && box._c[Number(b.dataset.kwc)]; if(!c) return; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; const i = $("#kwi_" + f); if(!i) return; i.value = c.name; kwDraft[f] = c.name; /* 候補を選んだら、入力欄に入れるだけ(チップへの追加は「追加」ボタン・Enterで行う)。変換中のまま値を書き換えると入力が固まるので、入力欄は非アクティブにする(続けて直すときは、もう一度入力欄を押す) */ i.blur(); box.innerHTML = ""; box._c = []; });
   });
-  if(kwFocus){ const f = kwFocus; kwFocus = ""; const i = $("#kwi_" + f); if(i && fOpen){ i.focus(); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} kwShowSugg(f, i.value); kwReveal(f); } }
+  if(kwFocus){ const f = kwFocus; kwFocus = ""; const i = $("#kwi_" + f); if(i && fOpen){ i.focus(); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} kwShowSugg(f, i.value); } }
 }
 /* 日付指定(年を問わず、月日だけで絞り込む)の入力欄: 選んだ月日をチップで見せ、「日付を追加」で月・日のホイールを開く */
 function daysUI(){
@@ -2870,7 +2844,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.20</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.21</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
