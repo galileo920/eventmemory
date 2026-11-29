@@ -1656,6 +1656,7 @@ let fsVb = 0, fsPre = false; /* fsPre: 入力欄を押した直後(キーボー�
 function fsTyping(){ const a = document.activeElement; return !!(a && a.closest && a.closest("#fsheet") && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")); }
 function syncFsheet(){
   const fs = $("#fsheet"); if(!fs) return;
+  fs.querySelectorAll("input, textarea").forEach(x => { if(x.tabIndex !== -1) x.tabIndex = -1; }); /* キーボードの ^ v(前へ・次へ)で入力欄を移ると、iPhoneが画面を押し上げてシートが崩れる。tabindex=-1の欄は前へ・次への対象から外れる(直接タップしての入力は今までどおり) */
   const vv = window.visualViewport;
   fsVb = 0;
   if(fOpen){
@@ -2910,7 +2911,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.17</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.18</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
