@@ -162,7 +162,6 @@ body.fs-lock #scroller{overflow:hidden} /* 絞り込みシートを開いてい�
 .fsheet .msel{position:relative}
 .fsheet .mpanel{position:static;left:auto;right:auto;min-width:0;width:auto;max-width:none;max-height:260px;margin-top:4px;box-shadow:none}
 .fsheet .filters{margin-bottom:10px}
-.fsheet.kb .fsheet-box{bottom:var(--kbb,0px);padding-bottom:0;max-height:min(84dvh,calc(var(--kbh,100vh) - env(safe-area-inset-top,0px) - 16px));box-shadow:0 -6px 24px rgba(0,0,0,.25),0 300px 0 0 var(--surface)} /* キーボードの上に乗せる。下の隙間(キーボード上の✓バーの裏)は、シートと同じ色で埋めて後ろの画面を見せない */
 .kwsug .sugg{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .fsheet-ft{display:flex;gap:10px;padding:10px var(--gutter-r) 10px var(--gutter-l);border-top:1px solid var(--line)}
 .fsheet-ft .btn{margin:0;flex:1}
@@ -1541,7 +1540,7 @@ function kwFlush(){ let ch = false; KW_FIELDS.forEach(F => { const i = $("#kwi_"
 function kwEnsure(f){
   const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(!i || !fb || !fOpen) return;
   const box = $("#kwsug_" + f), s = box && box.querySelector(".sugg"), vv = window.visualViewport;
-  const vb = fsVb || (vv ? vv.offsetTop + vv.height : innerHeight), b = fb.getBoundingClientRect(), bb = Math.min(b.bottom, vb);
+  const vb = vv ? vv.offsetTop + vv.height : innerHeight, b = fb.getBoundingClientRect(), bb = Math.min(b.bottom, vb);
   const r = i.getBoundingClientRect();
   const need = r.bottom + 16 + (s ? 96 : 0) - bb, maxUp = r.top - (b.top + 8);
   if(need > 0) fb.scrollTop += Math.min(need, Math.max(0, maxUp));
@@ -1572,7 +1571,7 @@ function kwReveal(f){
   const go = () => {
     const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(!i || !fb || !fOpen) return;
     const r = i.getBoundingClientRect(), b = fb.getBoundingClientRect(), vv = window.visualViewport;
-    const bottom = Math.min(b.bottom, fsVb || (vv ? vv.offsetTop + vv.height : innerHeight));
+    const bottom = Math.min(b.bottom, vv ? vv.offsetTop + vv.height : innerHeight);
     if(r.bottom + 16 > bottom) fb.scrollTop += r.bottom + 16 - bottom; /* 下に隠れているぶんだけ上へ */
     else if(r.top - 56 < b.top) fb.scrollTop -= b.top - (r.top - 56); /* 上に出すぎているときは、見出し(含む/含まない/一致)が見える位置まで戻す */
     fsScroll = fb.scrollTop;
@@ -1583,7 +1582,7 @@ function bindKw(){
   document.querySelectorAll("#app [data-kwe]").forEach(el => { el.onclick = () => kwEdit(el.dataset.kwe); el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); kwEdit(el.dataset.kwe); } }; });
   document.querySelectorAll("#fsheet [data-kwm]").forEach(b => b.onclick = () => { const [f, m] = b.dataset.kwm.split(":"); kwMode[f] = m; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; kwDraft[f] = ($("#kwi_" + f) || {}).value || ""; render(); });
   document.querySelectorAll("#fsheet [data-kwdel]").forEach(b => b.onclick = () => { const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; KW_FIELDS.forEach(F => { const i = $("#kwi_" + F.f); if(i) kwDraft[F.f] = i.value; }); fKw = fKw.filter(k => kwKey(k) !== b.dataset.kwdel); render(); });
-  const doAdd = f => { const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; KW_FIELDS.forEach(F => { const x = $("#kwi_" + F.f); if(x) kwDraft[F.f] = x.value; }); if(!kwAdd(f, i ? i.value : "")) return; /* 追加したら入力欄は非アクティブにする(キーボードを閉じて、シートを元の位置に戻す) */ fsPre = false; { const ac = document.activeElement; if(ac && ac.blur) ac.blur(); } render(); setTimeout(syncFsheet, 80); };
+  const doAdd = f => { const i = $("#kwi_" + f), fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; KW_FIELDS.forEach(F => { const x = $("#kwi_" + F.f); if(x) kwDraft[F.f] = x.value; }); if(!kwAdd(f, i ? i.value : "")) return; /* 追加したら入力欄は非アクティブにする(キーボードを閉じて、シートを元の位置に戻す) */ { const ac = document.activeElement; if(ac && ac.blur) ac.blur(); } render(); };
   document.querySelectorAll("#fsheet [data-kwa]").forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => doAdd(b.dataset.kwa); });
   document.querySelectorAll("#fsheet [data-kwi]").forEach(i => {
     const f = i.dataset.kwi;
@@ -1594,9 +1593,9 @@ function bindKw(){
   });
   document.querySelectorAll("#fsheet .kwsug").forEach(box => {
     box.addEventListener("pointerdown", e => e.preventDefault()); /* 候補を押しても、入力欄のフォーカスは外さない */
-    box.addEventListener("click", e => { const b = e.target.closest("[data-kwc]"); if(!b) return; e.preventDefault(); const f = box.id.replace("kwsug_", ""), c = box._c && box._c[Number(b.dataset.kwc)]; if(!c) return; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; const i = $("#kwi_" + f); if(!i) return; i.value = c.name; kwDraft[f] = c.name; /* 候補を選んだら、入力欄に入れるだけ(チップへの追加は「追加」ボタン・Enterで行う)。変換中のまま値を書き換えると入力が固まるので、入力欄は非アクティブにする(続けて直すときは、もう一度入力欄を押す) */ i.blur(); box.innerHTML = ""; box._c = []; setTimeout(syncFsheet, 80); });
+    box.addEventListener("click", e => { const b = e.target.closest("[data-kwc]"); if(!b) return; e.preventDefault(); const f = box.id.replace("kwsug_", ""), c = box._c && box._c[Number(b.dataset.kwc)]; if(!c) return; const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; const i = $("#kwi_" + f); if(!i) return; i.value = c.name; kwDraft[f] = c.name; /* 候補を選んだら、入力欄に入れるだけ(チップへの追加は「追加」ボタン・Enterで行う)。変換中のまま値を書き換えると入力が固まるので、入力欄は非アクティブにする(続けて直すときは、もう一度入力欄を押す) */ i.blur(); box.innerHTML = ""; box._c = []; });
   });
-  if(kwFocus){ const f = kwFocus; kwFocus = ""; const i = $("#kwi_" + f); if(i && fOpen){ fsPre = true; syncFsheet(); kwEnsure(f); /* 再描画のあとも、先にシートを持ち上げてからフォーカスする(画面全体が押し上げられないように) */ i.focus({preventScroll: true}); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} syncFsheet(); kwShowSugg(f, i.value); kwReveal(f); } }
+  if(kwFocus){ const f = kwFocus; kwFocus = ""; const i = $("#kwi_" + f); if(i && fOpen){ i.focus(); try{ const n = i.value.length; i.setSelectionRange(n, n); }catch(e){} kwShowSugg(f, i.value); kwReveal(f); } }
 }
 /* 日付指定(年を問わず、月日だけで絞り込む)の入力欄: 選んだ月日をチップで見せ、「日付を追加」で月・日のホイールを開く */
 function daysUI(){
@@ -1649,49 +1648,9 @@ function bindMs(){
 }
 document.addEventListener("click", e => { if(!msOpen || !document.contains(e.target) || e.target.closest(".msel, .fsheet, .dw")) return; e.preventDefault(); e.stopPropagation(); msOpen = ""; document.querySelectorAll(".mpanel").forEach(p => { p.hidden = true; }); document.querySelectorAll(".msb").forEach(b => b.setAttribute("aria-expanded", "false")); }, true); /* プルダウンを開いているときは、外側のタップはプルダウンを閉じるだけで、後ろのリンク・ボタンは反応させない */
 document.addEventListener("scroll", e => { const t = e.target; if(t && t.classList && t.classList.contains("fsheet-body")) fsScroll = t.scrollTop; }, true);
-/* 絞り込みシートをキーボードの上に乗せる: キーボードが出るとiPhoneは画面全体を押し上げたり、押し上げずにフッター(クリア・完了)をキーボードの裏に残したりする。
-   見えている範囲(visualViewport)にシートの位置と高さを合わせて、フッターと入力欄がいつも見えるようにする */
-let fsGuardUntil = 0; /* 入力欄をタップした直後に遅れて届くクリックで、シートが閉じたりしないよう、その間のクリックを無視する */
-let fsVb = 0, fsPre = false; /* fsPre: 入力欄を押した直後(キーボードが出る前)に、先にシートを持ち上げるための印 */
-function fsTyping(){ const a = document.activeElement; return !!(a && a.closest && a.closest("#fsheet") && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")); }
-function syncFsheet(){
-  const fs = $("#fsheet"); if(!fs) return;
-  fs.querySelectorAll("input, textarea").forEach(x => { if(x.tabIndex !== -1) x.tabIndex = -1; }); /* キーボードの ^ v(前へ・次へ)で入力欄を移ると、iPhoneが画面を押し上げてシートが崩れる。tabindex=-1の欄は前へ・次への対象から外れる(直接タップしての入力は今までどおり) */
-  if(fOpen) document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea").forEach(x => { if(x.tabIndex !== -1) x.tabIndex = -1; }); /* シートを開いている間は、後ろの画面(隣の画面に作ってある一覧の検索欄など)の入力欄も「前へ・次へ」の対象から外す */
-  const vv = window.visualViewport;
-  fsVb = 0;
-  if(fOpen){
-    const real = vv ? window.innerHeight - vv.height - vv.offsetTop : 0;
-    if(real > 120) fsVb = vv.offsetTop + vv.height; /* 見える範囲が縮んで報告されるとき */
-    else if(fsTyping() || fsPre) fsVb = Math.round(window.innerHeight * 0.5); /* 縮んで報告されないとき(キーボードが重なるだけ)は、キーボードと✓バーの高さを画面の半分と見て避ける */
-  }
-  if(!fOpen || !fsVb){ fs.style.removeProperty("--kbb"); fs.style.removeProperty("--kbh"); fs.classList.remove("kb"); return; }
-  fs.style.setProperty("--kbb", Math.max(0, window.innerHeight - fsVb) + "px"); fs.style.setProperty("--kbh", fsVb + "px"); /* シート全体(後ろの暗幕も)は画面いっぱいのまま、箱だけを見えている範囲の下端に合わせる */
-  fs.classList.add("kb");
-  { const a = document.activeElement; if(a && a.dataset && a.dataset.kwi) kwEnsure(a.dataset.kwi); }
-}
-document.addEventListener("focusin", () => { if(fOpen){ syncFsheet(); setTimeout(syncFsheet, 120); setTimeout(syncFsheet, 400); } });
-document.addEventListener("focusout", () => { if(fOpen) setTimeout(() => { if(!fsTyping()) fsPre = false; syncFsheet(); }, 60); });
-/* 入力欄を押したとき: 先にシートをキーボードの上へ持ち上げてから入力欄にフォーカスする。
-   先にフォーカスするとiPhoneが「入力欄がキーボードに隠れる」と見て画面全体を押し上げ、シートが画面の外へ行ってしまうため */
-{
-  let t0 = null;
-  document.addEventListener("touchstart", e => {
-    const el = fOpen && e.touches.length === 1 && !msOpen && e.target.closest ? e.target.closest("#fsheet input:not([type=checkbox]):not([type=radio])") : null;
-    t0 = el && document.activeElement !== el ? {el, x: e.touches[0].clientX, y: e.touches[0].clientY} : null;
-  }, {passive: true, capture: true});
-  document.addEventListener("touchend", e => {
-    if(!t0) return; const m = t0, c = e.changedTouches[0]; t0 = null;
-    if(Math.hypot(c.clientX - m.x, c.clientY - m.y) > 10) return; /* なぞっただけ(スクロール)のときは何もしない */
-    e.preventDefault(); fsGuardUntil = Date.now() + 800; fsPre = true; syncFsheet(); if(m.el.dataset.kwi) kwEnsure(m.el.dataset.kwi); /* 先に入力欄が見える位置へ動かす */ m.el.focus({preventScroll: true}); syncFsheet(); setTimeout(syncFsheet, 150); setTimeout(syncFsheet, 450);
-    try{ const n = m.el.value.length; m.el.setSelectionRange(n, n); }catch(err){}
-  }, {passive: false, capture: true});
-}
 /* 項目名(ラベル)を押しても、入力欄・プルダウン・日付の欄はアクティブにしない(全画面共通)。標準の動き(ラベルから入力欄へフォーカス)だと、シートではiPhoneが画面を押し上げてしまうため。
    チェックボックス・ラジオ・ファイル選択(「撮影」「写真を選ぶ」など)の項目名は、従来どおり押して使える */
 document.addEventListener("click", e => { const l = e.target.closest && e.target.closest("label"); if(!l) return; const t = l.control; if(!t || e.target === t || ["checkbox", "radio", "file"].includes(t.type)) return; e.preventDefault(); }, true);
-document.addEventListener("click", e => { if(fOpen && Date.now() < fsGuardUntil){ e.preventDefault(); e.stopPropagation(); } }, true);
-if(window.visualViewport){ visualViewport.addEventListener("resize", () => { syncFsheet(); }); visualViewport.addEventListener("scroll", () => { syncFsheet(); }); }
 function bindFilter(){
   { /* 絞り込みシートの開閉・クリア、チップの×。シートは再描画しても、開いたまま・スクロール位置そのままにする */
     const fs = $("#fsheet"), fb = fs && fs.querySelector(".fsheet-body");
@@ -1699,7 +1658,7 @@ function bindFilter(){
       if(fOpen) fb.scrollTop = fsScroll;
       fs.addEventListener("touchmove", e => { if(!e.target.closest(".fsheet-body")) e.preventDefault(); }, {passive: false}); /* シートの外側・見出し・下のボタンをなぞっても、後ろの画面は動かさない */
       const closeS = () => { if(kwFlush()) fDirty = true; document.body.classList.remove("fs-lock"); fOpen = false; fsScroll = 0; msOpen = ""; fs.hidden = true; if(fDirty){ fDirty = false; render(); return; } /* 金額・期間を入力したときは、閉じるときにチップへ反映する */ fs.querySelectorAll(".mpanel").forEach(p => { p.hidden = true; }); fs.querySelectorAll(".msb").forEach(b => b.setAttribute("aria-expanded", "false")); };
-      const op = $("#fOpen"); if(op) op.onclick = () => { document.body.classList.add("fs-lock"); fOpen = true; fsScroll = 0; fb.scrollTop = 0; fs.classList.remove("up"); void fs.offsetWidth; fs.classList.add("up"); fs.hidden = false; syncFsheet(); };
+      const op = $("#fOpen"); if(op) op.onclick = () => { document.body.classList.add("fs-lock"); fOpen = true; fsScroll = 0; fb.scrollTop = 0; fs.classList.remove("up"); void fs.offsetWidth; fs.classList.add("up"); fs.hidden = false; };
       $("#fsScrim").onclick = closeS; $("#fsClose").onclick = closeS; $("#fsDone").onclick = closeS;
       $("#fsClear").onclick = () => { fsScroll = fb.scrollTop; msOpen = ""; clearPulls(); };
     }
@@ -1716,7 +1675,6 @@ function bindFilter(){
   }
   bindMs();
   bindKw();
-  syncFsheet();
   { /* 日付指定: 「日付を追加」で月・日のホイールを開き、選んだ月日を足す。シートは開いたまま・スクロール位置そのままにする */
     const keep = () => { const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; KW_FIELDS.forEach(F => { const x = $("#kwi_" + F.f); if(x) kwDraft[F.f] = x.value; }); msOpen = ""; };
     const add = $("#dAdd");
@@ -2912,7 +2870,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.19</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.20</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
