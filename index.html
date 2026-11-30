@@ -2843,7 +2843,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.27.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.27.3</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3281,12 +3281,9 @@ function openForm(existing){
       <button type="button" class="btn sec" id="addVenue">＋ 会場を追加</button>
       <label>出演者</label><div id="artists"></div>
       <button type="button" class="btn sec" id="addArtist" style="margin-top:8px">＋ 出演者を追加</button>
-      <button type="button" class="btn sec" id="artBulkBtn" aria-expanded="false" style="margin-top:8px">＋ まとめて追加</button>
-      <div id="artBulk" hidden>
       <div class="cw"><textarea id="artIn" aria-label="まとめて追加" style="min-height:72px;margin-top:8px" placeholder="名前を「、」「,」「/」や改行で区切って入力"></textarea><button type="button" class="cx" data-clr="artIn" aria-label="クリア">×</button></div>
-      <button type="button" class="btn sec" id="artApply">入力欄に追加</button>
+      <button type="button" class="btn sec" id="artApply">＋ まとめて追加</button>
       <div class="status" id="stApply"></div>
-      </div>
       <div class="mrow"><button type="button" class="btn sec" id="modeSort">並び替え</button><button type="button" class="btn sec" id="modeDel">削除</button></div>
       <button type="button" class="btn sec" id="sortArtist">読み順に並べ替える</button>
       <div class="status" id="stSort"></div>
@@ -3331,7 +3328,6 @@ function openForm(existing){
   $("#f_tags").addEventListener("input", e => { const el = e.target, v = el.value, i = Math.max(v.lastIndexOf("、"), v.lastIndexOf(","), v.lastIndexOf("，")), head = v.slice(0, i + 1); showSugg(el, tagCands(v.slice(i + 1), splitTags(head)), c => { el.value = head + c.name; }); });
   $("#f_venue").addEventListener("input", e => showSugg(e.target, regCands("venue", e.target.value), c => { e.target.value = c.name; if(c.pref){ const sel = $("#f_pref"); if(sel && !sel.value){ sel.value = c.pref; const sst = $("#stPref"); sst.className = "status ok"; sst.textContent = `登録済みのイベントから「${c.pref}」を入れました。違う場合は選び直してください。`; } } else inferPref(); }));
   const parseArtists = raw => String(raw || "").split(/[、,，\n\/／]/).map(x => x.trim()).filter(Boolean);
-  $("#artBulkBtn").onclick = () => { const b = $("#artBulk"), open = b.hidden; b.hidden = !open; $("#artBulkBtn").setAttribute("aria-expanded", String(open)); if(open){ const t = $("#artIn"); if(t) t.focus({preventScroll: true}); } }; /* まとめて追加の入力欄は、ボタンを押すと表示 */
   $("#artApply").onclick = async () => {
     const sa = $("#stApply"); let add;
     add = parseArtists($("#artIn").value);
