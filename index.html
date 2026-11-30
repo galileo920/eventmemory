@@ -1420,7 +1420,7 @@ let lives = [], loaded = false; /* 起動時に保存データを読み込み終
 let query = "", exact = null;
 let sortAsc = false;
 try { sortAsc = localStorage.getItem("livelog_sort") === "asc"; } catch(e){}
-let fArea = [], fPref = [], fGenre = [], fYear = [], fFrom = "", fTo = "", fDays = [], statTab = "artist", statMetric = "n", statDir = "desc", statAvg = false;
+let fArea = [], fPref = [], fGenre = [], fYear = [], fFrom = "", fTo = "", fDays = [], dDraft = "", statTab = "artist", statMetric = "n", statDir = "desc", statAvg = false;
 const yearOf = l => (l.date || "").slice(0, 4);
 /* 年の欄で「期間指定」(RANGE)を選ぶと、開始日〜終了日で絞り込む(どちらか片方だけでもよい) */
 const RANGE = "range";
@@ -1481,7 +1481,7 @@ let linkDim = "", linkVal = "", qLinked = false; /* リンクで付いたプル�
 function clearPulls(){
   linkDim = ""; linkVal = "";
   fGenre = []; fArea = []; fPref = [];
-  fYear = []; fFrom = ""; fTo = ""; fDays = [];
+  fYear = []; fFrom = ""; fTo = ""; fDays = []; dDraft = "";
   fPrice = []; fPMin = ""; fPMax = "";
   fKw = []; kwDraft = {a: "", v: "", t: ""};
   render();
@@ -1505,8 +1505,8 @@ const fDate = d => String(d || "").replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1/$2/$3"
 function activeChips(){
   const c = [], kwc = f => fKw.filter(k => k.f === f).forEach(k => c.push({id: "fkw", v: kwKey(k), t: k.x ? `${kwLabel(k.f)}「${k.t}」` : `${kwLabel(k.f)}${k.m === "out" ? "に含まない" : "に含む"}「${k.t}」`}));
   fYear.forEach(v => {
-    if(v === RANGE) c.push({id: "fy", v, t: (fFrom || fTo) ? `${fDate(fFrom)}〜${fDate(fTo)}` : "期間指定"});
-    else if(v === DAYS){ if(fDays.length) fDays.forEach(d => c.push({id: "fy", v: DAYS + ":" + d, t: mdLabel(d)})); else c.push({id: "fy", v, t: "日付指定"}); } /* 日付は1つずつチップにして、×で個別に外せる */
+    if(v === RANGE){ if(fFrom || fTo) c.push({id: "fy", v, t: fFrom === fTo ? fDate(fFrom) : `${fDate(fFrom)}〜${fDate(fTo)}`}); } /* 期間指定: 開始日・終了日とも未入力なら条件にならないのでチップは出さない。同じ日付なら1つだけ出す */
+    else if(v === DAYS){ fDays.forEach(d => c.push({id: "fy", v: DAYS + ":" + d, t: mdLabel(d)})); } /* 日付指定: 月日が未選択なら条件にならないのでチップは出さない */ /* 日付は1つずつチップにして、×で個別に外せる */
     else c.push({id: "fy", v, t: v + "年"});
   });
   fArea.forEach(v => c.push({id: "far", v, t: v}));
@@ -1575,12 +1575,12 @@ function bindKw(){
 /* 日付指定(年を問わず、月日だけで絞り込む)の入力欄: 選んだ月日をチップで見せ、「日付を追加」で月・日のホイールを開く */
 function daysUI(){
   if(!fYear.includes(DAYS)) return "";
-  return `<div class="fsec dsec" id="drange">${fDays.length ? `<div class="kwlist">${fDays.map(d => `<span class="chip"><span>${esc(mdLabel(d))}</span><button type="button" data-dday="${esc(d)}" aria-label="${esc(mdLabel(d))}を解除">×</button></span>`).join("")}</div>` : ""}<button type="button" class="btn sec dadd" id="dAdd">日付を追加</button><p class="bhint">年は問わず、選んだ月日のイベントだけを出します(複数可)</p></div>`;
+  return `<div class="fsec dsec" id="drange">${fDays.length ? `<div class="kwlist">${fDays.map(d => `<span class="chip"><span>${esc(mdLabel(d))}</span><button type="button" data-dday="${esc(d)}" aria-label="${esc(mdLabel(d))}を解除">×</button></span>`).join("")}</div>` : ""}<div class="kwrow"><div class="cw"><input type="text" id="dIn" readonly inputmode="none" autocomplete="off" placeholder="月日を選択" aria-label="日付指定の月日" value="${esc(dDraft ? mdLabel(dDraft) : "")}"></div><button type="button" class="btn sec kwadd dadd" id="dAdd">追加</button></div><p class="bhint">年は問わず、選んだ月日のイベントだけを出します(複数可)</p></div>`; /* 入力欄を押すと月日のホイールが開き、決定すると入力欄に入る。「追加」でチップに加える */
 }
 function filterBar(withBtn){
   const chips = activeChips();
   const ys = [...new Set(lives.map(yearOf).filter(Boolean).concat(fYear.filter(x => !isSpYear(x))))].sort().reverse();
-  const yo = ys.map(y => ({v: y, t: y + "年", s: y})), dto = [{v: RANGE, t: "範囲指定"}, {v: DAYS, t: "日付指定"}]; /* 年=登録されている年、日付=範囲指定・日付指定 */
+  const yo = ys.map(y => ({v: y, t: y + "年", s: y})), dto = [{v: RANGE, t: "期間指定"}, {v: DAYS, t: "日付指定"}]; /* 年=登録されている年、日付=範囲指定・日付指定 */
   const cnt = !loaded ? 0 : tab === "list" ? listRows().length : filtered().length;
   const chipRow = (withBtn || chips.length) ? `<div class="chips">${withBtn ? fBtn() : ""}${chips.map(c => `<span class="chip"><span${c.id === "fkw" ? ` class="kwe" role="button" tabindex="0" data-kwe="${esc(c.v)}" aria-label="${esc(c.t)}を入力欄に戻して編集"` : ""}>${esc(c.t)}</span><button type="button" data-chip="${c.id}" data-v="${esc(c.v)}" aria-label="${esc(c.t)}を解除">×</button></span>`).join("")}</div>` : "";
   return chipRow + `<div class="fsheet" id="fsheet" role="dialog" aria-label="絞り込み"${fOpen ? "" : " hidden"}><div class="fsheet-scrim" id="fsScrim"></div><div class="fsheet-box"><div class="fsheet-hd"><b>絞り込み<span class="fsn">(<span id="fsCnt">${cnt}</span>件)</span></b><button type="button" id="fsClose" aria-label="閉じる">×</button></div><div class="fsheet-body"><div class="fsec fq">${msel("fy", "年", "年で絞り込み", yo, fYear)}</div><div class="fsec fq">${msel("fd", "日付", "日付で絞り込み", dto, fYear, false, true)}</div>${fYear.includes(RANGE) ? `<div class="filters" id="frange"><div class="fcol"><label for="fFrom">開始日</label><input type="text" data-dw readonly inputmode="none" id="fFrom" aria-label="開始日" value="${esc(fFrom)}"></div><div class="fcol"><label for="fTo">終了日</label><input type="text" data-dw readonly inputmode="none" id="fTo" aria-label="終了日" value="${esc(fTo)}"></div></div>` : ""}${daysUI()}<div class="fsec fq">${locCols()}</div>${kwSection(["v", "a"])}<div class="fsec fq">${msel("fpc", "チケット代", "チケット代で絞り込み", PRICE_OPTS, fPrice)}</div>${fPrice.includes(RANGE) ? `<div class="filters" id="prange"><div class="fcol"><label for="pMin">下限(円)</label><input type="text" inputmode="numeric" autocomplete="off" id="pMin" aria-label="チケット代の下限" placeholder="0" value="${esc(fPMin)}"></div><div class="fcol"><label for="pMax">上限(円)</label><input type="text" inputmode="numeric" autocomplete="off" id="pMax" aria-label="チケット代の上限" placeholder="上限なし" value="${esc(fPMax)}"></div></div>` : ""}<div class="fsec fq">${msel("fg", "ジャンル", "ジャンルで絞り込み", GENRES.map(g => ({v: g, t: g})), fGenre)}</div>${kwSection(["t"])}</div><div class="fsheet-ft"><button type="button" class="btn sec" id="fsClear"${chips.length ? "" : " disabled"}>クリア</button><button type="button" class="btn" id="fsDone">完了</button></div></div></div>`;
@@ -1615,7 +1615,7 @@ function bindMs(){
     msApply(id, vals, i); redo(id);
   });
   document.querySelectorAll("#app [data-mall]").forEach(b => b.onclick = () => { const id = b.dataset.mall; const vals = [...$("#" + id + "P").querySelectorAll("input[data-ms]")].map(x => x.value).filter(v => !isSpYear(v)); msApply(id, vals, null); redo(id); }); /* すべて選択(年は期間指定を除く) */
-  document.querySelectorAll("#app [data-mclr]").forEach(b => b.onclick = () => { const id = b.dataset.mclr; msApply(id, [], null); if(id === "fd"){ fYear = []; fFrom = ""; fTo = ""; fDays = []; } redo(id); });
+  document.querySelectorAll("#app [data-mclr]").forEach(b => b.onclick = () => { const id = b.dataset.mclr; msApply(id, [], null); if(id === "fd"){ fYear = []; fFrom = ""; fTo = ""; fDays = []; dDraft = ""; } redo(id); });
   document.querySelectorAll("#app [data-mclose]").forEach(b => b.onclick = () => closeAll());
   if(msOpen && msOpenTab === tab) fitPanel($("#" + msOpen + "P"));
 }
@@ -1650,15 +1650,17 @@ function bindFilter(){
   bindKw();
   { /* 日付指定: 「日付を追加」で月・日のホイールを開き、選んだ月日を足す。シートは開いたまま・スクロール位置そのままにする */
     const keep = () => { const fb = $("#fsheet .fsheet-body"); if(fb) fsScroll = fb.scrollTop; KW_FIELDS.forEach(F => { const x = $("#kwi_" + F.f); if(x) kwDraft[F.f] = x.value; }); msOpen = ""; };
-    const add = $("#dAdd");
-    if(add) add.onclick = () => { const last = fDays[fDays.length - 1] || ""; window.pickMonthDay && window.pickMonthDay(last, md => { if(!fDays.includes(md)) fDays = fDays.concat(md).sort(); keep(); render(); }); };
+    const din = $("#dIn"), add = $("#dAdd");
+    const pick = () => { window.pickMonthDay && window.pickMonthDay(dDraft || fDays[fDays.length - 1] || "", md => { dDraft = md; keep(); render(); }); }; /* 決定した月日は入力欄に入れるだけ(チップへの追加は「追加」ボタン) */
+    if(din){ din.onfocus = () => din.blur(); din.onclick = pick; }
+    if(add) add.onclick = () => { if(!dDraft){ pick(); return; } if(!fDays.includes(dDraft)) fDays = fDays.concat(dDraft).sort(); dDraft = ""; keep(); render(); };
     document.querySelectorAll("#fsheet [data-dday]").forEach(b => b.onclick = () => { fDays = fDays.filter(x => x !== b.dataset.dday); if(!fDays.length) fYear = fYear.filter(x => x !== DAYS); keep(); render(); });
   }
   { /* 日付を選んでいる途中で画面を作り直すと、カレンダーが閉じてしまう。一覧は一覧だけを更新し、集計は入力が終わってから(フォーカスが外れたとき)反映する */
     const a = $("#fFrom"), b = $("#fTo"); let pend = false;
     const apply = () => { if(tab === "list") fillList(); else pend = true; };
-    if(a) a.onchange = e => { fDirty = true; fFrom = e.target.value; if(fTo && fFrom > fTo){ fTo = fFrom; if(b) b.value = fTo; } apply(); };
-    if(b) b.onchange = e => { fDirty = true; fTo = e.target.value; if(fFrom && fTo < fFrom){ fFrom = fTo; if(a) a.value = fFrom; } apply(); };
+    if(a) a.onchange = e => { fDirty = true; fFrom = e.target.value; if(fFrom && fTo && fFrom > fTo){ fTo = fFrom; if(b) b.value = fTo; } apply(); }; /* リセット(空)のときは、もう片方に合わせず、押したほうだけ空にする */
+    if(b) b.onchange = e => { fDirty = true; fTo = e.target.value; if(fTo && fFrom && fTo < fFrom){ fFrom = fTo; if(a) a.value = fFrom; } apply(); };
     [a, b].forEach(x => { if(x) x.onblur = () => { if(pend){ pend = false; render(); } }; });
   }
   { /* チケット代の範囲指定(下限・上限の金額)。一覧は入力のたびに反映し、集計は入力が終わってから(フォーカスが外れたとき)反映する */
@@ -2843,7 +2845,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.27.3</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.27.6</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
