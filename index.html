@@ -1488,10 +1488,10 @@ function clearPulls(){
 }
 /* チェックボックスで複数選べるプルダウン(ボタンを押すと一覧が開く。選ぶたびに絞り込みへ反映) */
 let msOpen = "", msOpenTab = "";
-function msel(id, label, aria, opts, sel, single){
+function msel(id, label, aria, opts, sel, single, noAll){
   const on = new Set(sel), chosen = opts.filter(o => on.has(o.v)), open = msOpen === id && msOpenTab === tab;
   const sum = !chosen.length ? "すべて" : chosen.length > 1 ? (chosen[0].s || chosen[0].t) + ` +${chosen.length - 1}` : chosen[0].t; /* 複数選んだときは、短い表記(2025・東京など)で件数を見せる */
-  return `<div class="fcol"><label for="${id}">${label}</label><div class="msel"><button type="button" class="msb" id="${id}" aria-label="${aria}" aria-haspopup="true" aria-expanded="${open}"><span>${esc(sum)}</span><i aria-hidden="true">▼</i></button><div class="mpanel" id="${id}P" role="group" aria-label="${aria}"${open ? "" : " hidden"}>${opts.map(o => `<label class="mopt"><input type="${single ? "radio" : "checkbox"}" name="${id}" data-ms="${id}" value="${esc(o.v)}"${on.has(o.v) ? " checked" : ""}><span>${esc(o.t)}</span></label>`).join("")}<div class="mfoot"${single ? ' style="justify-content:flex-end"' : ""}>${single ? "" : `<button type="button" data-mall="${id}">全選択</button><button type="button" data-mclr="${id}">全解除</button>`}<button type="button" data-mclose="${id}">閉じる</button></div></div></div></div>`;
+  return `<div class="fcol"><label for="${id}">${label}</label><div class="msel"><button type="button" class="msb" id="${id}" aria-label="${aria}" aria-haspopup="true" aria-expanded="${open}"><span>${esc(sum)}</span><i aria-hidden="true">▼</i></button><div class="mpanel" id="${id}P" role="group" aria-label="${aria}"${open ? "" : " hidden"}>${opts.map(o => `<label class="mopt"><input type="${single ? "radio" : "checkbox"}" name="${id}" data-ms="${id}" value="${esc(o.v)}"${on.has(o.v) ? " checked" : ""}><span>${esc(o.t)}</span></label>`).join("")}<div class="mfoot"${single ? ' style="justify-content:flex-end"' : ""}>${single ? "" : `${noAll ? "" : `<button type="button" data-mall="${id}">全選択</button>`}<button type="button" data-mclr="${id}">全解除</button>`}<button type="button" data-mclose="${id}">閉じる</button></div></div></div></div>`;
 }
 function locCols(){
   const inA = l => !fArea.length || areasOf(l).some(a => fArea.includes(a));
@@ -1503,8 +1503,7 @@ function locCols(){
 let fOpen = false, fsScroll = 0, fDirty = false; /* fDirty: 金額・期間の入力で、チップがまだ更新されていない */
 const fDate = d => String(d || "").replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1/$2/$3");
 function activeChips(){
-  const c = [];
-  fGenre.forEach(v => c.push({id: "fg", v, t: v}));
+  const c = [], kwc = f => fKw.filter(k => k.f === f).forEach(k => c.push({id: "fkw", v: kwKey(k), t: k.x ? `${kwLabel(k.f)}「${k.t}」` : `${kwLabel(k.f)}${k.m === "out" ? "に含まない" : "に含む"}「${k.t}」`}));
   fYear.forEach(v => {
     if(v === RANGE) c.push({id: "fy", v, t: (fFrom || fTo) ? `${fDate(fFrom)}〜${fDate(fTo)}` : "期間指定"});
     else if(v === DAYS){ if(fDays.length) fDays.forEach(d => c.push({id: "fy", v: DAYS + ":" + d, t: mdLabel(d)})); else c.push({id: "fy", v, t: "日付指定"}); } /* 日付は1つずつチップにして、×で個別に外せる */
@@ -1512,15 +1511,17 @@ function activeChips(){
   });
   fArea.forEach(v => c.push({id: "far", v, t: v}));
   fPref.forEach(v => c.push({id: "fpr", v, t: v}));
+  kwc("v"); kwc("a"); /* 並びは絞り込みシートと同じ: 年・日付・エリア・都道府県・会場・出演者・チケット代・ジャンル・タグ */
   fPrice.forEach(v => c.push(v === RANGE ? {id: "fpc", v, t: "チケット代 " + ((fPMin || fPMax) ? `${fPMin ? yen(fPMin) : ""}〜${fPMax ? yen(fPMax) : ""}` : "範囲指定")} : {id: "fpc", v, t: "チケット代 未入力"}));
-  fKw.forEach(k => c.push({id: "fkw", v: kwKey(k), t: k.x ? `${kwLabel(k.f)}「${k.t}」` : `${kwLabel(k.f)}${k.m === "out" ? "に含まない" : "に含む"}「${k.t}」`}));
+  fGenre.forEach(v => c.push({id: "fg", v, t: v}));
+  kwc("t");
   return c;
 }
 const FUNNEL = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>`;
 const fBtn = () => { const n = activeChips().length; return `<button type="button" class="fbtn${n ? " on" : ""}" id="fOpen" aria-haspopup="dialog"${loaded ? "" : " disabled"}>${FUNNEL}<span>絞り込み</span>${n ? `<span class="fbadge">${n}</span>` : ""}</button>`; };
 /* 出演者・会場・タグの欄: 「含む/含まない」を選んでキーワードを入力→「追加」(Enterでも可)。入力中は登録済みの名前を候補に出す */
-function kwSection(){
-  return KW_FIELDS.map(F => {
+function kwSection(fs){
+  return (fs || KW_FIELDS.map(x => x.f)).map(k => KW_FIELDS.find(x => x.f === k)).filter(Boolean).map(F => {
     const mode = kwMode[F.f], mine = fKw.filter(k => k.f === F.f);
     return `<div class="kwsec"><div class="kwhd"><label for="kwi_${F.f}">${F.t}</label><div class="kwmode" role="group" aria-label="${F.t}の条件"><button type="button" data-kwm="${F.f}:in" class="${mode === "in" ? "on" : ""}" aria-pressed="${mode === "in"}">含む</button><button type="button" data-kwm="${F.f}:out" class="${mode === "out" ? "on" : ""}" aria-pressed="${mode === "out"}">含まない</button><button type="button" data-kwm="${F.f}:eq" class="${mode === "eq" ? "on" : ""}" aria-pressed="${mode === "eq"}">一致</button></div></div>`
       + (mine.length ? `<div class="kwlist">${mine.map(k => `<span class="chip kwc${k.m === "out" ? " out" : ""}"><span class="kwe" role="button" tabindex="0" data-kwe="${esc(kwKey(k))}" aria-label="${esc(k.t)}を入力欄に戻して編集"><b>${k.x ? "一致" : k.m === "out" ? "含まない" : "含む"}</b>${esc(k.t)}</span><button type="button" data-kwdel="${esc(kwKey(k))}" aria-label="${esc(k.t)}を解除">×</button></span>`).join("")}</div>` : "")
@@ -1579,21 +1580,19 @@ function daysUI(){
 function filterBar(withBtn){
   const chips = activeChips();
   const ys = [...new Set(lives.map(yearOf).filter(Boolean).concat(fYear.filter(x => !isSpYear(x))))].sort().reverse();
-  const yo = [{v: RANGE, t: "期間指定"}, {v: DAYS, t: "日付指定"}].concat(ys.map(y => ({v: y, t: y + "年", s: y})));
+  const yo = ys.map(y => ({v: y, t: y + "年", s: y})), dto = [{v: RANGE, t: "範囲指定"}, {v: DAYS, t: "日付指定"}]; /* 年=登録されている年、日付=範囲指定・日付指定 */
   const cnt = !loaded ? 0 : tab === "list" ? listRows().length : filtered().length;
   const chipRow = (withBtn || chips.length) ? `<div class="chips">${withBtn ? fBtn() : ""}${chips.map(c => `<span class="chip"><span${c.id === "fkw" ? ` class="kwe" role="button" tabindex="0" data-kwe="${esc(c.v)}" aria-label="${esc(c.t)}を入力欄に戻して編集"` : ""}>${esc(c.t)}</span><button type="button" data-chip="${c.id}" data-v="${esc(c.v)}" aria-label="${esc(c.t)}を解除">×</button></span>`).join("")}</div>` : "";
-  return chipRow + `<div class="fsheet" id="fsheet" role="dialog" aria-label="絞り込み"${fOpen ? "" : " hidden"}><div class="fsheet-scrim" id="fsScrim"></div><div class="fsheet-box"><div class="fsheet-hd"><b>絞り込み<span class="fsn">(<span id="fsCnt">${cnt}</span>件)</span></b><button type="button" id="fsClose" aria-label="閉じる">×</button></div><div class="fsheet-body"><div class="fsec fq">${msel("fg", "ジャンル", "ジャンルで絞り込み", GENRES.map(g => ({v: g, t: g})), fGenre)}</div><div class="fsec fq">${msel("fy", "年", "年で絞り込み", yo, fYear)}</div>${fYear.includes(RANGE) ? `<div class="filters" id="frange"><div class="fcol"><label for="fFrom">開始日</label><input type="text" data-dw readonly inputmode="none" id="fFrom" aria-label="開始日" value="${esc(fFrom)}"></div><div class="fcol"><label for="fTo">終了日</label><input type="text" data-dw readonly inputmode="none" id="fTo" aria-label="終了日" value="${esc(fTo)}"></div></div>` : ""}${daysUI()}<div class="fsec fq">${locCols()}</div><div class="fsec fq">${msel("fpc", "チケット代", "チケット代で絞り込み", PRICE_OPTS, fPrice)}</div>${fPrice.includes(RANGE) ? `<div class="filters" id="prange"><div class="fcol"><label for="pMin">下限(円)</label><input type="text" inputmode="numeric" autocomplete="off" id="pMin" aria-label="チケット代の下限" placeholder="0" value="${esc(fPMin)}"></div><div class="fcol"><label for="pMax">上限(円)</label><input type="text" inputmode="numeric" autocomplete="off" id="pMax" aria-label="チケット代の上限" placeholder="上限なし" value="${esc(fPMax)}"></div></div>` : ""}${kwSection()}</div><div class="fsheet-ft"><button type="button" class="btn sec" id="fsClear"${chips.length ? "" : " disabled"}>クリア</button><button type="button" class="btn" id="fsDone">完了</button></div></div></div>`;
+  return chipRow + `<div class="fsheet" id="fsheet" role="dialog" aria-label="絞り込み"${fOpen ? "" : " hidden"}><div class="fsheet-scrim" id="fsScrim"></div><div class="fsheet-box"><div class="fsheet-hd"><b>絞り込み<span class="fsn">(<span id="fsCnt">${cnt}</span>件)</span></b><button type="button" id="fsClose" aria-label="閉じる">×</button></div><div class="fsheet-body"><div class="fsec fq">${msel("fy", "年", "年で絞り込み", yo, fYear)}</div><div class="fsec fq">${msel("fd", "日付", "日付で絞り込み", dto, fYear, false, true)}</div>${fYear.includes(RANGE) ? `<div class="filters" id="frange"><div class="fcol"><label for="fFrom">開始日</label><input type="text" data-dw readonly inputmode="none" id="fFrom" aria-label="開始日" value="${esc(fFrom)}"></div><div class="fcol"><label for="fTo">終了日</label><input type="text" data-dw readonly inputmode="none" id="fTo" aria-label="終了日" value="${esc(fTo)}"></div></div>` : ""}${daysUI()}<div class="fsec fq">${locCols()}</div>${kwSection(["v", "a"])}<div class="fsec fq">${msel("fpc", "チケット代", "チケット代で絞り込み", PRICE_OPTS, fPrice)}</div>${fPrice.includes(RANGE) ? `<div class="filters" id="prange"><div class="fcol"><label for="pMin">下限(円)</label><input type="text" inputmode="numeric" autocomplete="off" id="pMin" aria-label="チケット代の下限" placeholder="0" value="${esc(fPMin)}"></div><div class="fcol"><label for="pMax">上限(円)</label><input type="text" inputmode="numeric" autocomplete="off" id="pMax" aria-label="チケット代の上限" placeholder="上限なし" value="${esc(fPMax)}"></div></div>` : ""}<div class="fsec fq">${msel("fg", "ジャンル", "ジャンルで絞り込み", GENRES.map(g => ({v: g, t: g})), fGenre)}</div>${kwSection(["t"])}</div><div class="fsheet-ft"><button type="button" class="btn sec" id="fsClear"${chips.length ? "" : " disabled"}>クリア</button><button type="button" class="btn" id="fsDone">完了</button></div></div></div>`;
 }
 function msApply(id, vals, changed){
-  { const dm = {fg: "genre", fy: "year", far: "area", fpr: "pref"}[id]; if(dm === linkDim) linkDim = ""; }
+  { const dm = {fg: "genre", fy: "year", fd: "year", far: "area", fpr: "pref"}[id]; if(dm === linkDim) linkDim = ""; }
   if(id === "fg") fGenre = vals;
   else if(id === "far"){ fArea = vals; fPref = fPref.filter(x => !fArea.length || fArea.includes(areaOf(x))); }
   else if(id === "fpr") fPref = vals;
   else if(id === "fpc") fPrice = vals;
-  else if(id === "fy"){
-    if(changed && isSpYear(changed.value) && changed.checked) fYear = [changed.value]; /* 期間指定・日付指定は、年や互いと同時に選べない */
-    else fYear = fYear.some(isSpYear) || vals.some(isSpYear) ? vals.filter(v => !isSpYear(v)) : vals;
-  }
+  else if(id === "fy"){ if(vals.length || !fYear.some(isSpYear)) fYear = vals.filter(v => !isSpYear(v)); } /* 年を選ぶと、日付(範囲指定・日付指定)は外れる */
+  else if(id === "fd"){ if(changed && changed.checked) fYear = [changed.value]; else fYear = fYear.filter(v => !isSpYear(v)); } /* 範囲指定・日付指定は、年や互いと同時に選べない */
 }
 /* 開いたパネルが画面の左右にはみ出さないよう、ボタンの位置から横にずらして画面内に収める */
 function fitPanel(pn){
@@ -1616,7 +1615,7 @@ function bindMs(){
     msApply(id, vals, i); redo(id);
   });
   document.querySelectorAll("#app [data-mall]").forEach(b => b.onclick = () => { const id = b.dataset.mall; const vals = [...$("#" + id + "P").querySelectorAll("input[data-ms]")].map(x => x.value).filter(v => !isSpYear(v)); msApply(id, vals, null); redo(id); }); /* すべて選択(年は期間指定を除く) */
-  document.querySelectorAll("#app [data-mclr]").forEach(b => b.onclick = () => { const id = b.dataset.mclr; msApply(id, [], null); if(id === "fy"){ fYear = []; fFrom = ""; fTo = ""; fDays = []; } redo(id); });
+  document.querySelectorAll("#app [data-mclr]").forEach(b => b.onclick = () => { const id = b.dataset.mclr; msApply(id, [], null); if(id === "fd"){ fYear = []; fFrom = ""; fTo = ""; fDays = []; } redo(id); });
   document.querySelectorAll("#app [data-mclose]").forEach(b => b.onclick = () => closeAll());
   if(msOpen && msOpenTab === tab) fitPanel($("#" + msOpen + "P"));
 }
@@ -2844,7 +2843,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.26.21</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.27.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3270,29 +3269,31 @@ function openForm(existing){
     ${photoCardHtml()}
     <div class="card">
       <label>イベント名</label><div class="cw"><textarea id="f_title" placeholder=" " style="min-height:110px">${v("title")}</textarea><button type="button" class="cx" data-clr="f_title" aria-label="クリア">×</button></div>
-      <label>出演者</label><div id="artists"></div>
-      <button type="button" class="btn sec" id="addArtist" style="margin-top:8px">＋ 出演者を追加</button>
-      <div class="mrow"><button type="button" class="btn sec" id="modeSort">並び替え</button><button type="button" class="btn sec" id="modeDel">削除</button></div>
-      <button type="button" class="btn sec" id="sortArtist">出演者を読み順に並べ替える</button>
-      <div class="status" id="stSort"></div>
-      <div id="artFetch">${getSet().apiKey ? `
-        <button type="button" class="btn sec" id="artSearch">出演者を検索して候補を出す</button>
-        <div class="status" id="stSearch"></div>
-        <div id="artRes"></div>` : `<div class="hint">出演者を検索・取得するには、設定タブでGeminiのAPIキーを入力してください。</div>`}</div>
-      <div class="lh"><label for="artIn">出演者をまとめて追加</label></div>
-      <div class="cw"><textarea id="artIn" style="min-height:72px" placeholder="名前を「、」「,」「/」や改行で区切って入力"></textarea><button type="button" class="cx" data-clr="artIn" aria-label="クリア">×</button></div>
-      <button type="button" class="btn sec" id="artApply">入力欄に追加</button>
-      <div class="status" id="stApply"></div>
-      <div class="lh"><label>会場</label></div><div class="cw"><input id="f_venue" placeholder=" " value="${v("venue")}"><button type="button" class="cx" data-clr="f_venue" aria-label="クリア">×</button></div>
-      <div class="lh"><label>会場(都道府県)</label></div><div class="cw"><select id="f_pref"><option value="">未選択</option>${PREFS.map(x => `<option value="${x}"${l.pref === x ? " selected" : ""}>${x}</option>`).join("")}</select></div>
-      <div class="status" id="stPref"></div>
-      <div id="moreVenues"></div>
-      <button type="button" class="btn sec" id="addVenue">＋ 会場を追加</button>
       <div class="row3">
         <div><div class="lh"><label>日付</label></div><input id="f_date" type="text" data-dw readonly inputmode="none" value="${v("date")}"></div>
         <div><div class="lh"><label for="f_open">開場</label></div><input id="f_open" type="text" data-dw="time" readonly inputmode="none" value="${v("open")}"></div>
         <div><div class="lh"><label for="f_start">開演</label></div><input id="f_start" type="text" data-dw="time" readonly inputmode="none" value="${v("start")}"></div>
       </div>
+      <div class="lh"><label>会場</label></div><div class="cw"><input id="f_venue" placeholder=" " value="${v("venue")}"><button type="button" class="cx" data-clr="f_venue" aria-label="クリア">×</button></div>
+      <div class="lh"><label>会場(都道府県)</label></div><div class="cw"><select id="f_pref"><option value="">未選択</option>${PREFS.map(x => `<option value="${x}"${l.pref === x ? " selected" : ""}>${x}</option>`).join("")}</select></div>
+      <div class="status" id="stPref"></div>
+      <div id="moreVenues"></div>
+      <button type="button" class="btn sec" id="addVenue">＋ 会場を追加</button>
+      <label>出演者</label><div id="artists"></div>
+      <button type="button" class="btn sec" id="addArtist" style="margin-top:8px">＋ 出演者を追加</button>
+      <button type="button" class="btn sec" id="artBulkBtn" aria-expanded="false" style="margin-top:8px">＋ まとめて追加</button>
+      <div id="artBulk" hidden>
+      <div class="cw"><textarea id="artIn" aria-label="まとめて追加" style="min-height:72px;margin-top:8px" placeholder="名前を「、」「,」「/」や改行で区切って入力"></textarea><button type="button" class="cx" data-clr="artIn" aria-label="クリア">×</button></div>
+      <button type="button" class="btn sec" id="artApply">入力欄に追加</button>
+      <div class="status" id="stApply"></div>
+      </div>
+      <div class="mrow"><button type="button" class="btn sec" id="modeSort">並び替え</button><button type="button" class="btn sec" id="modeDel">削除</button></div>
+      <button type="button" class="btn sec" id="sortArtist">読み順に並べ替える</button>
+      <div class="status" id="stSort"></div>
+      <div id="artFetch">${getSet().apiKey ? `
+        <button type="button" class="btn sec" id="artSearch">検索して候補を出す</button>
+        <div class="status" id="stSearch"></div>
+        <div id="artRes"></div>` : `<div class="hint">出演者を検索・取得するには、設定タブでGeminiのAPIキーを入力してください。</div>`}</div>
       <div class="lh"><label>席種・券種</label></div><div class="cw"><input id="f_seatType" placeholder=" " value="${v("seatType")}"><button type="button" class="cx" data-clr="f_seatType" aria-label="クリア">×</button></div>
       <div class="lh"><label>座席・整理番号</label></div><div class="cw"><input id="f_seat" placeholder=" " value="${v("seat")}"><button type="button" class="cx" data-clr="f_seat" aria-label="クリア">×</button></div>
       <div class="lh"><label>チケット代</label></div><div class="cw"><input id="f_price" placeholder=" " type="number" inputmode="numeric" value="${v("price")}"><button type="button" class="cx" data-clr="f_price" aria-label="クリア">×</button></div>
@@ -3330,7 +3331,8 @@ function openForm(existing){
   $("#f_tags").addEventListener("input", e => { const el = e.target, v = el.value, i = Math.max(v.lastIndexOf("、"), v.lastIndexOf(","), v.lastIndexOf("，")), head = v.slice(0, i + 1); showSugg(el, tagCands(v.slice(i + 1), splitTags(head)), c => { el.value = head + c.name; }); });
   $("#f_venue").addEventListener("input", e => showSugg(e.target, regCands("venue", e.target.value), c => { e.target.value = c.name; if(c.pref){ const sel = $("#f_pref"); if(sel && !sel.value){ sel.value = c.pref; const sst = $("#stPref"); sst.className = "status ok"; sst.textContent = `登録済みのイベントから「${c.pref}」を入れました。違う場合は選び直してください。`; } } else inferPref(); }));
   const parseArtists = raw => String(raw || "").split(/[、,，\n\/／]/).map(x => x.trim()).filter(Boolean);
-  $("#artApply").onclick = () => {
+  $("#artBulkBtn").onclick = () => { const b = $("#artBulk"), open = b.hidden; b.hidden = !open; $("#artBulkBtn").setAttribute("aria-expanded", String(open)); if(open){ const t = $("#artIn"); if(t) t.focus({preventScroll: true}); } }; /* まとめて追加の入力欄は、ボタンを押すと表示 */
+  $("#artApply").onclick = async () => {
     const sa = $("#stApply"); let add;
     add = parseArtists($("#artIn").value);
     if(!add.length){ sa.className = "status err"; sa.textContent = "出演者を入力してください。"; return; }
@@ -3607,14 +3609,14 @@ function bEditHtml(it){
     const inp = (k, label, extra = "") => `<label for="b${it.id}-${k}">${label}</label><div class="cw"><input id="b${it.id}-${k}" data-bid="${it.id}" data-k="${k}" value="${esc(f[k])}" placeholder=" " ${extra}><button type="button" class="cx" data-clr="b${it.id}-${k}" aria-label="クリア">×</button></div>`;
   return `<div class="bedit">
     <label for="b${it.id}-title">イベント名</label><div class="cw"><textarea id="b${it.id}-title" data-bid="${it.id}" data-k="title" placeholder=" ">${esc(f.title)}</textarea><button type="button" class="cx" data-clr="b${it.id}-title" aria-label="クリア">×</button></div>
-    <label for="b${it.id}-artist">出演者(「、」「/」・改行区切り)</label><div class="cw"><textarea id="b${it.id}-artist" class="bart" rows="1" data-bid="${it.id}" data-k="artist" placeholder=" " autocomplete="off">${esc(f.artist)}</textarea><button type="button" class="cx" data-clr="b${it.id}-artist" aria-label="クリア">×</button></div>
-    ${inp("venue", "会場")}
-    <label for="b${it.id}-pref">会場(都道府県)</label><div class="cw"><select id="b${it.id}-pref" data-bid="${it.id}" data-k="pref"><option value="">未選択</option>${PREFS.map(p => `<option${f.pref === p ? " selected" : ""}>${p}</option>`).join("")}</select></div>
     <div class="bgrid">
       <div><div class="lh"><label for="b${it.id}-date">日付</label></div><input id="b${it.id}-date" type="text" data-dw readonly inputmode="none" data-bid="${it.id}" data-k="date" value="${esc(f.date)}"></div>
       <div><div class="lh"><label for="b${it.id}-open">${esc(gCfg(f.genre).openLabel || "開場")}</label></div><input id="b${it.id}-open" type="text" data-dw="time" readonly inputmode="none" data-bid="${it.id}" data-k="open" value="${esc(f.open)}"></div>
       <div><div class="lh"><label for="b${it.id}-start">${esc(gCfg(f.genre).startLabel || "開演")}</label></div><input id="b${it.id}-start" type="text" data-dw="time" readonly inputmode="none" data-bid="${it.id}" data-k="start" value="${esc(f.start)}"></div>
     </div>
+    ${inp("venue", "会場")}
+    <label for="b${it.id}-pref">会場(都道府県)</label><div class="cw"><select id="b${it.id}-pref" data-bid="${it.id}" data-k="pref"><option value="">未選択</option>${PREFS.map(p => `<option${f.pref === p ? " selected" : ""}>${p}</option>`).join("")}</select></div>
+    <label for="b${it.id}-artist">出演者(「、」「/」・改行区切り)</label><div class="cw"><textarea id="b${it.id}-artist" class="bart" rows="1" data-bid="${it.id}" data-k="artist" placeholder=" " autocomplete="off">${esc(f.artist)}</textarea><button type="button" class="cx" data-clr="b${it.id}-artist" aria-label="クリア">×</button></div>
     ${inp("seatType", "席種・券種")}
     ${inp("seat", "座席・整理番号")}
     ${inp("price", "チケット代", 'type="number" inputmode="numeric"')}
