@@ -47,7 +47,7 @@ button,input,textarea{font:inherit;color:inherit}
 .bar{position:relative;flex:none;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);padding-block:12px;padding-left:var(--gutter-l);padding-right:var(--gutter-r)}
 .bar-in{max-width:none;margin:0 auto;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .bar-in{position:relative;min-height:31px} /* 歯車・戻るが隠れる画面(登録・編集など)でも、ヘッダーの高さを保つ */
-.hdlogo{position:absolute;left:50%;top:50%;height:27px;width:auto;transform:translate(-50%,-50%);display:block;pointer-events:none;-webkit-user-select:none;user-select:none} /* ヘッダー中央のアプリのロゴ(背景なし・歯車と同じくらいの大きさ) */
+.hdlogo{position:absolute;left:50%;top:50%;height:27px;width:auto;box-sizing:content-box;padding:10px 22px;cursor:pointer;transform:translate(-50%,-50%);display:block;pointer-events:auto;-webkit-user-select:none;user-select:none} /* ヘッダー中央のアプリのロゴ(背景なし・歯車と同じくらいの大きさ) */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hdlogo{filter:invert(1)}}
 :root[data-theme="dark"] .hdlogo{filter:invert(1)}
 .bar-in{justify-content:flex-start}
@@ -445,6 +445,15 @@ body.tabs-top .tabbar button[data-tab]::after{top:0;bottom:-3px}
 body.tabs-top .tabbar .tline{top:auto;bottom:0}
 body.tabs-top .tabbar .fabcell{border-top:0;border-bottom:3px solid transparent}
 body.tabs-top .dial-items{bottom:auto;top:var(--dial-top,120px)}
+.bar,.tabbar{transition:margin .22s ease}
+body.chrome-off .bar{margin-top:calc(-1*var(--barh,56px))}
+body.chrome-off .tabbar{margin-bottom:calc(-1*var(--tabh,56px))}
+body.tabs-top.chrome-off .tabbar{margin-bottom:0;margin-top:calc(-1*var(--tabh,56px))}
+/* バーが出入りしても本文が動かないよう、本文が広がったぶんを本文の余白で打ち消す(同じ時間・同じ動きで変える) */
+#scroller{overflow-anchor:none}
+#scroller>main{transition:padding-top .22s ease}
+body.chrome-tr #scroller>main{transition:padding .22s ease}
+body.chrome-off #scroller>main{padding-top:calc(14px + var(--cmp-top,0px));padding-bottom:calc(24px + var(--cmp-bot,0px))}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .scan input{display:none}
 .thumb{width:100%;border-radius:10px;margin-top:8px}
@@ -580,18 +589,46 @@ const tabPos = () => { try { return localStorage.getItem(TABPOS_LS) === "top" ? 
 const applyTabPos = () => document.body.classList.toggle("tabs-top", tabPos() === "top");
 applyTabPos();
 const GH = {busy: false, onRender: null}; /* スワイプ中に見せる隣の画面の下準備(busyの間は、描画しても下準備をやり直さない) */
-/* 画面の上(ヘッダーの空いている所・上の余白)をタップしたら、本文を一番上までスクロールする。戻る・設定ボタンは従来どおり */
+try { if(screen.orientation && screen.orientation.lock) screen.orientation.lock("portrait").catch(() => {}); } catch(_) {} /* 縦向きに固定(対応していない環境では何も起きない) */
+/* 本文を一番上までスクロールする操作は、アプリのロゴを押したときだけ(ヘッダーの余白・上の余白のタップでは動かない) */
 (function(){
-  const goTop = e => {
-    if (e.target.closest && e.target.closest("button,a,input,select,textarea")) return;
+  const goTop = () => {
     if (SC.scrollTop <= 0) return;
     let reduce = false;
     try { reduce = matchMedia("(prefers-reduced-motion:reduce)").matches; } catch(_) {}
     SC.scrollTo({top: 0, behavior: reduce ? "auto" : "smooth"});
   };
-  const bar = document.querySelector(".bar");
-  if (bar) bar.addEventListener("click", goTop);
-  document.body.addEventListener("click", e => { if (e.target === document.body) goTop(e); });
+  window.goTopSmooth = goTop;
+  const lg = document.querySelector(".hdlogo");
+  if (lg) lg.addEventListener("click", goTop);
+})();
+/* スクロールしている間(上へでも下へでも)ヘッダーとタブバーを隠し、スクロールをやめたら出す。隠すと本文が広がる */
+(function(){
+  let last = 0, acc = 0, lock = 0, off = false, idle = 0, trT = 0;
+  const bar = document.querySelector(".bar"), tb = document.querySelector(".tabbar");
+  const setOff = v => {
+    if (v === off) return;
+    off = v;
+    if (v) {
+      const topTabs = document.body.classList.contains("tabs-top"), bh = bar.offsetHeight, th = tb.offsetHeight;
+      document.body.style.setProperty("--barh", bh + "px"); document.body.style.setProperty("--tabh", th + "px");
+      document.body.style.setProperty("--cmp-top", (bh + (topTabs ? th : 0)) + "px"); document.body.style.setProperty("--cmp-bot", (topTabs ? 0 : th) + "px");
+    }
+    document.body.classList.add("chrome-tr"); clearTimeout(trT); trT = setTimeout(() => document.body.classList.remove("chrome-tr"), 320);
+    document.body.classList.toggle("chrome-off", v);
+    lock = performance.now() + 450; acc = 0; /* 高さが変わって起きるスクロールは無視する */
+  };
+  window.chromeShow = () => { clearTimeout(idle); setOff(false); lock = performance.now() + 450; acc = 0; last = SC.scrollTop; };
+  SC.addEventListener("scroll", () => {
+    const top = SC.scrollTop, max = SC.scrollHeight - SC.clientHeight;
+    if (tb.hidden || document.body.classList.contains("fs-lock")) { clearTimeout(idle); setOff(false); return; }
+    if (top <= 0) { clearTimeout(idle); setOff(false); acc = 0; last = top; return; }
+    if (top > max) return; /* 下端の跳ね返りでは切り替えない */
+    clearTimeout(idle); idle = setTimeout(() => setOff(false), 300); /* スクロールが止まって0.3秒で再表示 */
+    if (performance.now() < lock) { last = top; return; }
+    acc += Math.abs(top - last); last = top;
+    if (acc > 12 && max > 300) setOff(true);
+  }, {passive: true});
 })();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -2091,6 +2128,7 @@ new MutationObserver(syncHeader).observe(document.querySelector(".tabbar"), {att
 let listStash = null;
 function render(){
   if(!GH.busy && GH.onRender) GH.onRender();
+  if(!GH.busy && window.chromeShow) chromeShow(); /* 画面を切り替えたときは、隠れているバーを出す */
   if(tab !== "list" && tab !== "stats") fOpen = false; /* 絞り込みシートは、一覧・集計以外の画面では閉じる */
   document.body.classList.toggle("fs-lock", fOpen);
   const ap = document.getElementById("app");
@@ -2845,7 +2883,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.27.6</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.27.12</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
