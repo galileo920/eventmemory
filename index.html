@@ -315,10 +315,10 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .ticket .m{font-family:var(--font-mono);font-size:14px;margin-top:10px}
 .ticket .m .mi{position:relative;padding-left:20px}
 .ticket .m .lic{position:absolute;left:0;top:4px;width:14px;height:14px}
-.field{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px}
-.field small{display:block;color:var(--sub);font-size:12px;font-weight:500}
-.field div{white-space:pre-wrap;overflow-wrap:anywhere}
-.field.scroll div{max-height:calc(1.55em * 10);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.field{margin-bottom:12px}
+.field small{display:block;color:var(--sub);font-size:12px;font-weight:500;margin:0 0 4px 4px}
+.field div{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px} /* 項目名はカードの外(上)、内容だけをカードに入れる */
+.field.scroll div{max-height:calc(1.55em * 10 + 22px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .lk{border:0;background:none;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
 .ticket .lk{color:inherit;text-decoration:underline dotted;text-underline-offset:3px}
 .field a{color:var(--accent);text-decoration:underline;word-break:break-all}
@@ -2935,7 +2935,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.28.6</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.28.7</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
