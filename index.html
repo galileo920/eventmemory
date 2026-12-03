@@ -2807,7 +2807,7 @@ function renderStats(){
       <div class="sc"><label>チケット代</label><div class="card">${gParts && spend ? donut(gParts.map(p => ({g: p.g, v: p.s})), "ジャンル別のチケット代の内訳") : ""}<b>${spend ? yen(spend) : "-"}</b></div></div>
     </div>
     ${gParts ? `<div class="gleg">${gParts.map(p => `<span><i style="--c:${gColor(p.g)}"></i>${esc(p.g)}</span>`).join("")}</div>` : ""}
-    <div class="filters fq">${msel("fst", "集計項目", "集計する項目を選ぶ", [{v: "artist", t: "出演者"},{v: "venue", t: "会場"},{v: "area", t: "エリア"},{v: "pref", t: "都道府県"},{v: "genre", t: "ジャンル"},{v: "year", t: "年"},{v: "tag", t: "タグ"}], [statTab], true)}</div>
+    <div class="filters fq">${msel("fst", "集計項目", "集計する項目を選ぶ", [{v: "artist", t: "出演者"},{v: "venue", t: "会場"},{v: "year", t: "年"},{v: "area", t: "エリア"},{v: "pref", t: "都道府県"},{v: "genre", t: "ジャンル"},{v: "tag", t: "タグ"}], [statTab], true)}</div>
     <div class="sortrow" style="justify-content:space-between"><span class="cnt">${statCnt}</span><span class="eqw"><button type="button" id="metricToggle" aria-label="表示する項目を切り替え"><span class="tg"><span${statMetric === "n" ? "" : ' class="off"'}>参加数 ⇅</span><span${statMetric === "p" ? "" : ' class="off"'}>参加割合 ⇅</span><span${statMetric === "s" ? "" : ' class="off"'}>チケット代 ⇅</span></span></button><button type="button" id="dirToggle" aria-label="並び順を切り替え"><span class="tg">${dirTg}</span></button></span></div>
     ${(() => { const inner = statRows.slice(0, statShown).join("") + (statRows.length > statShown ? '<div id="statMore" style="height:1px"></div>' : ""); return statRows.length > 5 ? `<div class="sdscroll" id="statBox" tabindex="-1">${inner}</div>` : inner; })()}`; /* 6件以上のときは、約5行ぶんの高さの枠の中でスクロール(続きを足す仕組みは枠の中で動かす) */
   bindFilter();
@@ -2979,7 +2979,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.29.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.29.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
