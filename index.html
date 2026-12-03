@@ -276,6 +276,9 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .cal-nav{display:flex;gap:6px}
 .cal-nav button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 12px;min-width:38px;font-size:12px;font-weight:500;line-height:1.4;cursor:pointer;-webkit-appearance:none}
 .cal-nav button.arw{font-size:18px;line-height:1.1;padding:2px 12px 4px}
+.cal-clip{overflow:hidden;touch-action:pan-y}
+.cal-track{display:flex;align-items:flex-start;width:300%;margin-left:-100%;will-change:transform}
+.cal-pane{flex:0 0 33.3333%;min-width:0}
 .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 .cal-dow{font-size:12px;text-align:center;color:var(--sub);padding:2px 0}
 .cal-cell{display:flex;flex-direction:column;align-items:center;min-height:54px;padding:5px 2px 4px;background:var(--surface);border:1.5px solid var(--line);border-radius:8px;cursor:pointer;overflow:hidden}
@@ -1990,7 +1993,7 @@ function onSwipe(dx, edge){
     on = false; lock = null; moving = false; ox = 0; curX = 0; vel = 0; gActive = false;
     if(busy || e.touches.length !== 1) return;
     const el = e.target;
-    if(el && el.closest && el.closest("input,textarea,select,a,.grip,.pgal.multi,.plbx,.fsheet")) return;
+    if(el && el.closest && el.closest("input,textarea,select,a,.grip,.pgal.multi,.plbx,.fsheet,.cal-clip")) return;
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = Date.now(); on = true; edge = sx <= 36; /* 左端から始まったか(詳細画面の「戻る」判定) */
   }, {passive: true});
   document.addEventListener("touchmove", e => {
@@ -2601,29 +2604,64 @@ function fillCal(rows){
     if(fsig !== calFsig){ calFsig = fsig; const top = fOn ? rows.find(l => /^\d{4}-\d{2}/.test(l.date || "")) : null; if(top){ calY = +top.date.slice(0, 4); calM = +top.date.slice(5, 7) - 1; calSel = ""; } } }
   const byDay = new Map(); let undated = 0;
   rows.forEach(l => { if(!/^\d{4}-\d{2}-\d{2}/.test(l.date || "")){ undated++; return; } const k = l.date.slice(0, 10); if(!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(l); });
-  const first = new Date(calY, calM, 1).getDay(), dim = new Date(calY, calM + 1, 0).getDate(), dp = new Date(calY, calM, 0).getDate(), total = Math.ceil((first + dim) / 7) * 7;
-  let g = "";
-  ["日", "月", "火", "水", "木", "金", "土"].forEach((w, i) => { g += `<div class="cal-dow"${i === 0 ? ' style="color:var(--danger)"' : i === 6 ? ' style="color:var(--g-exhibit)"' : ""}>${w}</div>`; });
-  for(let i = 0; i < total; i++){
-    let d = i - first + 1, y = calY, m = calM, out = false;
-    if(d < 1){ out = true; d = dp + d; m--; if(m < 0){ m = 11; y--; } } else if(d > dim){ out = true; d -= dim; m++; if(m > 11){ m = 0; y++; } }
-    const k = calKey(y, m, d), ev = byDay.get(k) || [];
-    g += `<div class="cal-cell${out ? " out" : ""}${k === calSel ? " sel" : ""}${k === todayK ? " today" : ""}" role="button" tabindex="0" data-k="${k}" aria-label="${m + 1}月${d}日 ${ev.length}件"><span class="n">${d}</span>${ev.length ? `<span class="ds">${ev.slice(0, 3).map(e => `<i class="cdot" data-g="${esc(genreOf(e))}"></i>`).join("")}${ev.length > 3 ? `<span class="dn">+${ev.length - 3}</span>` : ""}</span>` : ""}</div>`;
-  }
+  const selOf = (y, m) => todayK.slice(0, 7) === calKey(y, m, 1).slice(0, 7) ? todayK : ""; /* 月を変えたとき、その月に今日があれば今日を選ぶ(mvと同じ) */
+  const gridOf = (cy, cm, selK) => { /* 指定した月のカレンダー(曜日の行+日付の枡)。月スワイプで隣の月も並べて描くため、関数にしてある */
+    const first = new Date(cy, cm, 1).getDay(), dim = new Date(cy, cm + 1, 0).getDate(), dp = new Date(cy, cm, 0).getDate(), total = Math.ceil((first + dim) / 7) * 7;
+    let g = "";
+    ["日", "月", "火", "水", "木", "金", "土"].forEach((w, i) => { g += `<div class="cal-dow"${i === 0 ? ' style="color:var(--danger)"' : i === 6 ? ' style="color:var(--g-exhibit)"' : ""}>${w}</div>`; });
+    for(let i = 0; i < total; i++){
+      let d = i - first + 1, y = cy, m = cm, out = false;
+      if(d < 1){ out = true; d = dp + d; m--; if(m < 0){ m = 11; y--; } } else if(d > dim){ out = true; d -= dim; m++; if(m > 11){ m = 0; y++; } }
+      const k = calKey(y, m, d), ev = byDay.get(k) || [];
+      g += `<div class="cal-cell${out ? " out" : ""}${k === selK ? " sel" : ""}${k === todayK ? " today" : ""}" role="button" tabindex="0" data-k="${k}" aria-label="${m + 1}月${d}日 ${ev.length}件"><span class="n">${d}</span>${ev.length ? `<span class="ds">${ev.slice(0, 3).map(e => `<i class="cdot" data-g="${esc(genreOf(e))}"></i>`).join("")}${ev.length > 3 ? `<span class="dn">+${ev.length - 3}</span>` : ""}</span>` : ""}</div>`;
+    }
+    return g;
+  };
+  const pY = calM === 0 ? calY - 1 : calY, pM = calM === 0 ? 11 : calM - 1, nY = calM === 11 ? calY + 1 : calY, nM = calM === 11 ? 0 : calM + 1;
+  const g = gridOf(calY, calM, calSel), gPrev = gridOf(pY, pM, selOf(pY, pM)), gNext = gridOf(nY, nM, selOf(nY, nM));
   const mKey = calKey(calY, calM, 1).slice(0, 7), monthRows = rows.filter(l => String(l.date || "").startsWith(mKey)), evs = calSel ? (byDay.get(calSel) || []) : monthRows;
   const yrs = rows.map(l => +String(l.date || "").slice(0, 4)).filter(Boolean), y0 = Math.min(calY, now.getFullYear(), ...yrs), y1 = Math.max(calY, now.getFullYear(), ...yrs);
   let yo = ""; for(let y = y1; y >= y0; y--) yo += `<option value="${y}"${y === calY ? " selected" : ""}>${y}年</option>`;
   let mo = ""; for(let m = 0; m < 12; m++) mo += `<option value="${m}"${m === calM ? " selected" : ""}>${m + 1}月</option>`;
-  box.innerHTML = `<div class="cal-head"><span class="cal-ym"><select class="cal-sel" id="calYSel" aria-label="年">${yo}</select><select class="cal-sel" id="calMSel" aria-label="月">${mo}</select><span class="cal-mc">${monthRows.length}件</span></span><span class="cal-nav"><button type="button" class="arw" id="calPrev" aria-label="前の月">‹</button><button type="button" class="arw" id="calNext" aria-label="次の月">›</button><button type="button" id="calToday">今日</button></span></div><div class="cal-grid">${g}</div>
+  box.innerHTML = `<div class="cal-head"><span class="cal-ym"><select class="cal-sel" id="calYSel" aria-label="年">${yo}</select><select class="cal-sel" id="calMSel" aria-label="月">${mo}</select><span class="cal-mc">${monthRows.length}件</span></span><span class="cal-nav"><button type="button" class="arw" id="calPrev" aria-label="前の月">‹</button><button type="button" class="arw" id="calNext" aria-label="次の月">›</button><button type="button" id="calToday">今日</button></span></div><div class="cal-clip" id="calClip"><div class="cal-track"><div class="cal-pane"><div class="cal-grid">${gPrev}</div></div><div class="cal-pane cur"><div class="cal-grid">${g}</div></div><div class="cal-pane"><div class="cal-grid">${gNext}</div></div></div></div>
     <div class="cal-day">${evs.length}件</div>
     ${evs.length ? evs.map(calCardHtml).join("") : `<div class="empty" style="padding:24px 12px">${calSel ? "この日" : "この月"}に登録されているイベントはありません</div>`}
     ${undated ? `<div class="hint" style="text-align:center;margin-top:12px">日付未設定のイベント(${undated}件)は、カレンダーに表示されません。</div>` : ""}`;
   const mv = n => { calM += n; if(calM < 0){ calM = 11; calY--; } else if(calM > 11){ calM = 0; calY++; } calSel = todayK.slice(0, 7) === calKey(calY, calM, 1).slice(0, 7) ? todayK : ""; fillCal(rows); }; /* 月を変えたとき、その月に今日があれば今日を選び、なければ日付を選ばず、その月の一覧を出す */
+  /* カレンダー(曜日の行〜日付の枡)の上のスワイプは、指に追従して月を動かす(左へ=次の月、右へ=前の月)。ここで始めたスワイプは、一覧↔集計の切り替えには使わない */
+  { const clip = $("#calClip");
+    if(clip){
+      const tr = clip.firstElementChild;
+      clip.style.height = tr.children[1].offsetHeight + "px"; /* 6週の月が隣にあっても、いまの月の高さに合わせる */
+      let sx = 0, sy = 0, lk = null, on = false, lt = 0, lx = 0, vel = 0, cdx = 0, anim = false;
+      clip.addEventListener("touchstart", e => { if(anim || e.touches.length !== 1){ on = false; return; } const t = e.touches[0]; sx = t.clientX; sy = t.clientY; lk = null; on = true; vel = 0; lx = 0; cdx = 0; lt = e.timeStamp; tr.style.transition = "none"; }, {passive: true});
+      clip.addEventListener("touchmove", e => {
+        if(!on) return;
+        const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+        if(lk === null){ if(Math.abs(dx) < 6 && Math.abs(dy) < 6) return; lk = Math.abs(dx) > Math.abs(dy) * 1.2 ? "h" : "v"; }
+        if(lk !== "h") return;
+        if(e.cancelable) e.preventDefault();
+        if(e.timeStamp > lt){ vel = vel * 0.6 + ((dx - lx) / (e.timeStamp - lt)) * 0.4; lx = dx; lt = e.timeStamp; }
+        cdx = dx; tr.style.transform = `translate3d(${dx}px,0,0)`;
+      }, {passive: false});
+      const fin = () => {
+        if(!on) return; on = false; if(lk !== "h") return;
+        const W = clip.clientWidth || window.innerWidth || 390, dx = cdx;
+        const fl = Math.abs(dx) > 30 && Math.abs(vel) > 0.5 && vel * dx > 0;
+        if(Math.abs(dx) > 70 || fl){
+          anim = true; const dist = W - Math.abs(dx), dur = Math.round(Math.max(180, Math.min(340, dist / Math.max(Math.abs(vel), 0.9))));
+          tr.style.transition = `transform ${dur}ms cubic-bezier(.3,0,.2,1)`; tr.style.transform = `translate3d(${dx < 0 ? -W : W}px,0,0)`;
+          setTimeout(() => mv(dx < 0 ? 1 : -1), dur + 20); /* 動き終わってから、実際の月に切り替える */
+        }else{ tr.style.transition = "transform .2s ease-out"; tr.style.transform = "translate3d(0,0,0)"; }
+      };
+      clip.addEventListener("touchend", fin, {passive: true});
+      clip.addEventListener("touchcancel", fin, {passive: true});
+    } }
   $("#calPrev").onclick = () => mv(-1);
   $("#calNext").onclick = () => mv(1);
   $("#calYSel").onchange = $("#calMSel").onchange = () => { calY = +$("#calYSel").value; calM = +$("#calMSel").value; calSel = todayK.slice(0, 7) === calKey(calY, calM, 1).slice(0, 7) ? todayK : ""; fillCal(rows); };
   $("#calToday").onclick = () => { calY = now.getFullYear(); calM = now.getMonth(); calSel = todayK; fillCal(rows); };
-  box.querySelectorAll(".cal-cell").forEach(c => { const pick = () => { if(c.dataset.k === calSel){ calSel = ""; fillCal(rows); return; } /* 選んでいる日をもう一度押すと選択を外し、その月の一覧を出す */ calSel = c.dataset.k; calY = +calSel.slice(0, 4); calM = +calSel.slice(5, 7) - 1; fillCal(rows); }; c.onclick = pick; c.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); pick(); } }; });
+  box.querySelectorAll(".cal-pane.cur .cal-cell").forEach(c => { const pick = () => { if(c.dataset.k === calSel){ calSel = ""; fillCal(rows); return; } /* 選んでいる日をもう一度押すと選択を外し、その月の一覧を出す */ calSel = c.dataset.k; calY = +calSel.slice(0, 4); calM = +calSel.slice(5, 7) - 1; fillCal(rows); }; c.onclick = pick; c.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); pick(); } }; });
   box.querySelectorAll(".stub").forEach(el => { const open = () => openDetail(el.dataset.id, null, calSel || mKey); el.onclick = open; el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); open(); } }; });
 }
 let listShown = 0, listSig = "", moreObs = null;
@@ -2941,7 +2979,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.28.9</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.29.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
