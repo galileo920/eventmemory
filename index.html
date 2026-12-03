@@ -2751,11 +2751,12 @@ function fillList(){
 }
 
 let statShown = 0, statSig = "", statObs = null; /* 集計に作った行数(絞り込みなどが同じなら、戻ったときも同じ行数まで作る) */
-let statKeys = {artist: [], venue: []}; /* 集計画面に並んでいる出演者・会場の順番(詳細集計の前後ボタン用) */
+let statYearBy = ""; /* 集計項目が年のときの、年そのものの並び("new"=新しい順、"old"=古い順、""=参加数などの並び) */
+let statKeys = {artist: [], venue: [], year: []}; /* 集計画面に並んでいる出演者・会場・年の順番(詳細集計の前後ボタン用) */
 let pctBase = 0; /* 割合の分母(絞り込み後のイベント総数) */
 const hasPrice = l => l.price !== "" && l.price != null && Number.isFinite(Number(l.price)); /* チケット代が入力されている(0円を含む)。未入力は含まない */
 const avgOf = o => { const c = o.pn || 0; return c ? (o.s ?? o.spend) / c : null; }; /* 平均チケット代: チケット代が入力されているイベント(0円を含む)で割る。未入力は分母に入れない */
-const DIR_LABELS = ["多い順", "少ない順", "高い順", "低い順", "高い順(合計)", "安い順(合計)", "高い順(平均)", "安い順(平均)"]; /* 0-1: 参加数、2-3: 参加割合、4-7: チケット代 */
+const DIR_LABELS = ["多い順", "少ない順", "高い順", "低い順", "高い順(合計)", "安い順(合計)", "高い順(平均)", "安い順(平均)", "新しい順", "古い順"]; /* 0-1: 参加数、2-3: 参加割合、4-7: チケット代、8-9: 年の新しい順・古い順(集計項目が年のときだけ) */
 const valTxt = o => statMetric === "s" ? (statAvg ? (avgOf(o) == null ? "-" : yen(Math.round(avgOf(o)))) : yen(o.s ?? o.spend)) : statMetric === "p" ? (pctBase ? (o.n / pctBase * 100).toFixed(1) + "%" : "-") : o.n + "回";
 const prefKindTxt = names => { const c = {"都": 0, "道": 0, "府": 0, "県": 0}; names.forEach(nm => { const t = String(nm).slice(-1); if(t in c) c[t]++; }); return ["都", "道", "府", "県"].filter(t => c[t]).map(t => c[t] + t).join("") || "0都道府県"; }; /* 都道府県の数: 1都1道2府10県 のように、0のものは出さない(集計・詳細集計で共通) */
 const spLine = o => `<b>${valTxt(o)} ›</b>`;
@@ -2790,14 +2791,16 @@ function renderStats(){
   kwOnly(artists, "a", "artist"); kwOnly(venues, "v", "venue"); kwOnly(tags, "t", "");
   pctBase = total; /* 割合の分母: 絞り込み後のイベント総数。出演者・会場・タグは1イベントに複数付くので、合計が100%を超えることがある */
   const mv = e => statMetric === "s" ? (statAvg ? (avgOf(e) ?? (dr > 0 ? -Infinity : Infinity)) : (e.s ?? e.spend)) : e.n, dr = statDir === "asc" ? -1 : 1; /* 参加割合は参加数と同じ並び順。平均は、チケット代の入ったイベントがない行をいちばん下にする */
-  const dirCur = (statMetric === "s" ? (statAvg ? 6 : 4) : statMetric === "p" ? 2 : 0) + (statDir === "asc" ? 1 : 0), dirTg = DIR_LABELS.map((t, i) => `<span${i === dirCur ? "" : ' class="off"'}>${t} ⇅</span>`).join("");
+  const yearBy = statTab === "year" ? statYearBy : "";
+  const dirCur = yearBy ? (yearBy === "new" ? 8 : 9) : (statMetric === "s" ? (statAvg ? 6 : 4) : statMetric === "p" ? 2 : 0) + (statDir === "asc" ? 1 : 0), dirTg = DIR_LABELS.map((t, i) => `<span${i === dirCur ? "" : ' class="off"'}>${t} ⇅</span>`).join("");
   const sorted = o => Object.entries(o).sort((a, b) => (a[0] === NONE_KEY) - (b[0] === NONE_KEY) || (mv(b[1]) - mv(a[1])) * dr || b[1].n - a[1].n || a[0].localeCompare(b[0], "ja")); /* 未入力は、数や並び順に関係なく、いちばん下にする */
-  statKeys = {artist: sorted(artists).map(e => e[0]).filter(x => x !== NONE_KEY), venue: sorted(venues).map(e => e[0]).filter(x => x !== NONE_KEY)};
+  const yearKeys = Object.keys(years).sort((a, b) => yearBy ? (yearBy === "new" ? b.localeCompare(a) : a.localeCompare(b)) : (mv(years[b]) - mv(years[a])) * dr || b.localeCompare(a));
+  statKeys = {year: yearKeys, artist: sorted(artists).map(e => e[0]).filter(x => x !== NONE_KEY), venue: sorted(venues).map(e => e[0]).filter(x => x !== NONE_KEY)};
   const list = (arr, kind) => arr.length ? arr.map(([k, v]) => `<button type="button" class="line" data-k="${kind}" data-q="${esc(k)}"><span>${k === NONE_KEY ? "未入力" : esc(k)}</span>${spLine(v)}</button>`) : [`<div class="hint">データなし</div>`];
-  const statRows = statTab === "tag" ? list(sorted(tags), "tag") : statTab === "venue" ? list(sorted(venues), "venue") : statTab === "genre" ? (GENRES.some(g => genres[g]) ? GENRES.filter(g => genres[g]).sort((a, b) => (mv(genres[b]) - mv(genres[a])) * dr || GENRES.indexOf(a) - GENRES.indexOf(b)).map(g => `<button type="button" class="line" data-k="genre" data-q="${g}"><span>${g}</span>${spLine(genres[g])}</button>`) : [`<div class="hint">データなし</div>`]) : statTab === "year" ? (Object.keys(years).length ? Object.keys(years).sort((a, b) => (mv(years[b]) - mv(years[a])) * dr || b.localeCompare(a)).map(y => `<button type="button" class="line" data-k="year" data-q="${y}"><span>${y}年</span>${spLine(years[y])}</button>`) : [`<div class="hint">データなし</div>`]) : statTab === "area" ? list(Object.entries(areas).sort((a, b) => (mv(b[1]) - mv(a[1])) * dr || b[1].n - a[1].n || AREAS.indexOf(a[0]) - AREAS.indexOf(b[0])), "area") : statTab === "pref" ? list(Object.entries(prefs).sort((a, b) => (mv(b[1]) - mv(a[1])) * dr || b[1].n - a[1].n || PREFS.indexOf(a[0]) - PREFS.indexOf(b[0])), "pref") : list(sorted(artists), "artist"); /* 集計の行は、最初に一部だけ作り、スクロールに合わせて続きを足す(一覧と同じ。何千行あっても軽く開ける) */
+  const statRows = statTab === "tag" ? list(sorted(tags), "tag") : statTab === "venue" ? list(sorted(venues), "venue") : statTab === "genre" ? (GENRES.some(g => genres[g]) ? GENRES.filter(g => genres[g]).sort((a, b) => (mv(genres[b]) - mv(genres[a])) * dr || GENRES.indexOf(a) - GENRES.indexOf(b)).map(g => `<button type="button" class="line" data-k="genre" data-q="${g}"><span>${g}</span>${spLine(genres[g])}</button>`) : [`<div class="hint">データなし</div>`]) : statTab === "year" ? (yearKeys.length ? yearKeys.map(y => `<button type="button" class="line" data-k="year" data-q="${y}"><span>${y}年</span>${spLine(years[y])}</button>`) : [`<div class="hint">データなし</div>`]) : statTab === "area" ? list(Object.entries(areas).sort((a, b) => (mv(b[1]) - mv(a[1])) * dr || b[1].n - a[1].n || AREAS.indexOf(a[0]) - AREAS.indexOf(b[0])), "area") : statTab === "pref" ? list(Object.entries(prefs).sort((a, b) => (mv(b[1]) - mv(a[1])) * dr || b[1].n - a[1].n || PREFS.indexOf(a[0]) - PREFS.indexOf(b[0])), "pref") : list(sorted(artists), "artist"); /* 集計の行は、最初に一部だけ作り、スクロールに合わせて続きを足す(一覧と同じ。何千行あっても軽く開ける) */
   const nmOf = o => Object.keys(o).filter(k => k !== NONE_KEY).length; /* 未入力の行は数えない */
   const statCnt = statTab === "tag" ? `${nmOf(tags)}種類` : statTab === "venue" ? `${nmOf(venues)}会場` : statTab === "genre" ? `${GENRES.filter(g => genres[g]).length}種類` : statTab === "year" ? `${Object.keys(years).length}年` : statTab === "area" ? `${Object.keys(areas).length}エリア` : statTab === "pref" ? prefKindTxt(Object.keys(prefs)) : `${nmOf(artists)}組`; /* 出演者=◯組・会場=◯会場・エリア=◯エリア・都道府県=◯都◯道◯府◯県・年=◯年・ジャンル/タグ=◯種類 */
-  const sBase = 80, sSig = [statTab, statMetric, statDir, statAvg, fGenre, fArea, fPref, fYear, fFrom, fTo, fDays, fPrice, fPMin, fPMax, JSON.stringify(fKw), total, statRows.length].join("|");
+  const sBase = 80, sSig = [statTab, statMetric, statDir, statAvg, statYearBy, fGenre, fArea, fPref, fYear, fFrom, fTo, fDays, fPrice, fPMin, fPMax, JSON.stringify(fKw), total, statRows.length].join("|");
   if(!GH.busy){ if(statObs){ statObs.disconnect(); statObs = null; } if(sSig !== statSig){ statSig = sSig; statShown = sBase; } }
   if(!("IntersectionObserver" in window)) statShown = statRows.length;
   $("#app").innerHTML = `
@@ -2811,7 +2814,10 @@ function renderStats(){
     <div class="sortrow" style="justify-content:space-between"><span class="cnt">${statCnt}</span><span class="eqw"><button type="button" id="metricToggle" aria-label="表示する項目を切り替え"><span class="tg"><span${statMetric === "n" ? "" : ' class="off"'}>参加数 ⇅</span><span${statMetric === "p" ? "" : ' class="off"'}>参加割合 ⇅</span><span${statMetric === "s" ? "" : ' class="off"'}>チケット代 ⇅</span></span></button><button type="button" id="dirToggle" aria-label="並び順を切り替え"><span class="tg">${dirTg}</span></button></span></div>
     ${(() => { const inner = statRows.slice(0, statShown).join("") + (statRows.length > statShown ? '<div id="statMore" style="height:1px"></div>' : ""); return statRows.length > 5 ? `<div class="sdscroll" id="statBox" tabindex="-1">${inner}</div>` : inner; })()}`; /* 6件以上のときは、約5行ぶんの高さの枠の中でスクロール(続きを足す仕組みは枠の中で動かす) */
   bindFilter();
-  $("#dirToggle").onclick = () => { if(statMetric === "s"){ if(statDir === "desc") statDir = "asc"; else { statDir = "desc"; statAvg = !statAvg; } } else statDir = statDir === "asc" ? "desc" : "asc"; /* チケット代は 高い(合計)→安い(合計)→高い(平均)→安い(平均) の順に切り替わる */ renderStats(); };
+  $("#dirToggle").onclick = () => {
+    if(yearBy){ if(yearBy === "new") statYearBy = "old"; else { statYearBy = ""; statDir = "desc"; statAvg = false; } renderStats(); return; }
+    if(statTab === "year" && (statMetric === "s" ? statDir === "asc" && statAvg : statDir === "asc")){ statYearBy = "new"; renderStats(); return; }
+    if(statMetric === "s"){ if(statDir === "desc") statDir = "asc"; else { statDir = "desc"; statAvg = !statAvg; } } else statDir = statDir === "asc" ? "desc" : "asc"; /* チケット代は 高い(合計)→安い(合計)→高い(平均)→安い(平均) の順に切り替わる */ renderStats(); };
   $("#metricToggle").onclick = () => { statMetric = statMetric === "n" ? "p" : statMetric === "p" ? "s" : "n"; renderStats(); };
   const bindLines = () => document.querySelectorAll("#app .line[data-q]:not([data-b])").forEach(b => { b.dataset.b = "1"; b.onclick = () => { const k = b.dataset.k, q = b.dataset.q; if((k === "artist" || k === "venue" || k === "year") && q !== NONE_KEY){ openSDetail(k, q, null); slideIn("l"); return; } /* 出演者・会場・年は、詳細集計の画面へ(一覧への絞り込みは、その画面のボタンから) */ exact = null; query = ""; if(k === "year") fYear = [q]; else if(k === "genre") fGenre = [q]; else if(q === NONE_KEY) exact = {kind: k, value: q}; else if(k === "area"){ fArea = [q]; fPref = []; } else if(k === "pref") fPref = [q]; else if(k === "venue" || k === "artist" || k === "tag"){ const e = kwEx(k, q); fKw = fKw.filter(x => !(x.x && x.f === e.f)).concat([e]); } else query = q; qLinked = false; linkDim = ""; linkVal = ""; /* 集計の行から移ったときも、クリアボタンを出す(タグ・未入力の完全一致は出さない) */ setTab("list", {top: true}); }; });
   bindLines();
@@ -2874,7 +2880,7 @@ function renderSDetail(){
     const SD_TOP = 5;
     return sdSec(title, fmt ? fmt(rows) : `${rows.length}`, rows.length ? (rows.length > SD_TOP ? `<div class="sdscroll" tabindex="-1">${rows.map(rowH).join("")}</div>` : rows.map(rowH).join("")) : `<div class="hint">${min > 1 ? "2回以上はありません" : "データなし"}</div>`);
   };
-  const nbs = (() => { const ks = isY ? [...new Set(lives.map(yearOf).filter(Boolean))].sort().reverse() /* 年は、集計の並び順に関わらず、新しい→古いに固定 */ : statKeys[k] || [], i = ks.indexOf(val); return {prev: i > 0 ? ks[i - 1] : "", next: i >= 0 && i < ks.length - 1 ? ks[i + 1] : ""}; })(); /* 集計画面と同じ並び順での、前後の出演者・会場 */
+  const nbs = (() => { const ks = statKeys[k] || [], i = ks.indexOf(val); return {prev: i > 0 ? ks[i - 1] : "", next: i >= 0 && i < ks.length - 1 ? ks[i + 1] : ""}; })(); /* 集計画面と同じ並び順・絞り込みでの、前後の出演者・会場・年 */
   const resetDd = () => { fGenre = []; fYear = []; fArea = []; fPref = []; fFrom = ""; fTo = ""; fDays = []; fPrice = []; fPMin = ""; fPMax = ""; fKw = []; kwDraft = {a: "", v: "", t: ""}; }; /* 一覧へ移るときは、集計のプルダウンの絞り込みを外す */
   $("#app").innerHTML = `
     <div class="sdh"><small>${isY ? "年" : isA ? "出演者" : "会場"}</small><div class="nm">${esc(val)}${isY ? "年" : ""}</div></div>
@@ -2986,7 +2992,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3151,7 +3157,7 @@ function openDetail(id, from, span){
   saveScroll(); sub = true; subKind = "detail";
   SC.scrollTo(0, 0);
   $("#fab").style.display = "none";
-  const nb = (() => { const r = calSpanNow ? calSpanRows(calSpanNow) : detailFrom ? lives.filter(sdHit(detailFrom.kind, detailFrom.value)).sort(detailFrom.kind === "year" ? orderBy(false) /* 年の詳細集計からは、新しい→古いに固定 */ : byOldToNew) : listRows(), i = r.findIndex(x => x.id === l.id); return {prev: i > 0 ? r[i - 1].id : "", next: i >= 0 && i < r.length - 1 ? r[i + 1].id : ""}; })(); /* いまの一覧(絞り込み・並び順)での前後のイベント。詳細集計の「初めて・直近の参加イベント」から開いたときは、その出演者・会場のイベントだけを古い→新しいの順に固定した並び(◀が古い、▶が新しい)での前後 */
+  const nb = (() => { const r = calSpanNow ? calSpanRows(calSpanNow) : detailFrom ? lives.filter(sdHit(detailFrom.kind, detailFrom.value)).sort(byOldToNew) : listRows(), i = r.findIndex(x => x.id === l.id); return {prev: i > 0 ? r[i - 1].id : "", next: i >= 0 && i < r.length - 1 ? r[i + 1].id : ""}; })(); /* いまの一覧(絞り込み・並び順)での前後のイベント。詳細集計の「初めて・直近の参加イベント」から開いたときは、その出演者・会場のイベントだけを古い→新しいの順に固定した並び(◀が古い、▶が新しい)での前後 */
   const row = (k, v) => v ? `<div class="field"><small>${k}</small><div>${esc(v)}</div></div>` : "";
   $("#app").innerHTML = `
     <div class="ticket" data-g="${esc(genreOf(l))}">
