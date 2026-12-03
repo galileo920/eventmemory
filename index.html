@@ -2813,7 +2813,7 @@ function renderStats(){
   bindFilter();
   $("#dirToggle").onclick = () => { if(statMetric === "s"){ if(statDir === "desc") statDir = "asc"; else { statDir = "desc"; statAvg = !statAvg; } } else statDir = statDir === "asc" ? "desc" : "asc"; /* チケット代は 高い(合計)→安い(合計)→高い(平均)→安い(平均) の順に切り替わる */ renderStats(); };
   $("#metricToggle").onclick = () => { statMetric = statMetric === "n" ? "p" : statMetric === "p" ? "s" : "n"; renderStats(); };
-  const bindLines = () => document.querySelectorAll("#app .line[data-q]:not([data-b])").forEach(b => { b.dataset.b = "1"; b.onclick = () => { const k = b.dataset.k, q = b.dataset.q; if((k === "artist" || k === "venue") && q !== NONE_KEY){ openSDetail(k, q, null); slideIn("l"); return; } /* 出演者・会場は、詳細集計の画面へ(一覧への絞り込みは、その画面のボタンから) */ exact = null; query = ""; if(k === "year") fYear = [q]; else if(k === "genre") fGenre = [q]; else if(q === NONE_KEY) exact = {kind: k, value: q}; else if(k === "area"){ fArea = [q]; fPref = []; } else if(k === "pref") fPref = [q]; else if(k === "venue" || k === "artist" || k === "tag"){ const e = kwEx(k, q); fKw = fKw.filter(x => !(x.x && x.f === e.f)).concat([e]); } else query = q; qLinked = false; linkDim = ""; linkVal = ""; /* 集計の行から移ったときも、クリアボタンを出す(タグ・未入力の完全一致は出さない) */ setTab("list", {top: true}); }; });
+  const bindLines = () => document.querySelectorAll("#app .line[data-q]:not([data-b])").forEach(b => { b.dataset.b = "1"; b.onclick = () => { const k = b.dataset.k, q = b.dataset.q; if((k === "artist" || k === "venue" || k === "year") && q !== NONE_KEY){ openSDetail(k, q, null); slideIn("l"); return; } /* 出演者・会場・年は、詳細集計の画面へ(一覧への絞り込みは、その画面のボタンから) */ exact = null; query = ""; if(k === "year") fYear = [q]; else if(k === "genre") fGenre = [q]; else if(q === NONE_KEY) exact = {kind: k, value: q}; else if(k === "area"){ fArea = [q]; fPref = []; } else if(k === "pref") fPref = [q]; else if(k === "venue" || k === "artist" || k === "tag"){ const e = kwEx(k, q); fKw = fKw.filter(x => !(x.x && x.f === e.f)).concat([e]); } else query = q; qLinked = false; linkDim = ""; linkVal = ""; /* 集計の行から移ったときも、クリアボタンを出す(タグ・未入力の完全一致は出さない) */ setTab("list", {top: true}); }; });
   bindLines();
   const watchStat = () => {
     if(GH.busy) return;
@@ -2832,7 +2832,7 @@ function renderStats(){
   watchStat();
 }
 
-/* ---------- 詳細集計(集計の行を押したときの画面。いまは出演者・会場だけ) ---------- */
+/* ---------- 詳細集計(集計の行を押したときの画面。出演者・会場・年) ---------- */
 let sdCur = null, detailFrom = null;
 function openSDetail(kind, value, prev){
   saveScroll(); sub = true; subKind = "sdetail"; subEdit = false;
@@ -2852,44 +2852,50 @@ function detailBack(){
 }
 const sdCol = new Set(); /* 詳細集計で閉じている項目(アプリを開いている間だけ保持。出演者・会場を切り替えても引き継ぐ) */
 const sdSec = (title, count, body) => { const c = sdCol.has(title); return `<div class="sdsec sdtog${c ? " col" : ""}" role="button" tabindex="0" aria-expanded="${!c}" data-tg="${esc(title)}"><span class="st">${esc(title)}</span><span class="yn">${count}</span><span class="ya" aria-hidden="true">›</span></div><div class="sdbody"${c ? " hidden" : ""}>${body}</div>`; };
+/* 詳細集計の対象になるイベントかどうか */
+const sdHit = (kind, value) => l => kind === "year" ? yearOf(l) === value : kind === "artist" ? canonArtists(l).includes(value) : venueNamesOf(l).some(v => canon("venue", v) === value);
 function renderSDetail(){
-  const cur = sdCur, k = cur.kind, val = cur.value, isA = k === "artist";
-  const hit = l => isA ? canonArtists(l).includes(val) : venueNamesOf(l).some(v => canon("venue", v) === val);
+  const cur = sdCur, k = cur.kind, val = cur.value, isA = k === "artist", isY = k === "year";
+  const hit = sdHit(k, val);
   const evs = lives.filter(hit), n = evs.length; /* 集計画面のプルダウンの絞り込みは反映しない(全データで集計) */
   const price = l => Number(l.price) || 0, spend = evs.reduce((s, l) => s + price(l), 0), priced = evs.filter(hasPrice).length; /* 0円は分母に入れる。未入力は入れない */
   const dated = evs.filter(l => l.date).sort((a, b) => a.date.localeCompare(b.date) || (a.start || a.open || "").localeCompare(b.start || b.open || "")), first = dated[0], last = dated[dated.length - 1];
   /* 初回・直近のイベント: 日付・公演名、出演者の集計なら会場、会場の集計なら出演者も出す。押すとイベント詳細へ */
-  const evBtn = (l, id) => { if(!l) return `<div class="hint">データなし</div>`; const ttl = l.title || artistLine(l) || "(未入力)", sub = isA ? venueLabel(l) : artistLine(l); return `<button type="button" class="line sdev" data-ev="${esc(l.id)}" id="sd_${id}"><span><b class="tt">${esc(ttl)}</b><small class="li">${LIC_D}${fmtDate(l.date)}</small>${sub && sub !== ttl ? `<small class="li">${isA ? LIC_V : LIC_P}${esc(sub)}</small>` : ""}</span><b>›</b></button>`; };
+  const evBtn = (l, id) => { if(!l) return `<div class="hint">データなし</div>`; const ttl = l.title || artistLine(l) || "(未入力)", subs = (isY ? [[LIC_P, artistLine(l)], [LIC_V, venueLabel(l)]] : isA ? [[LIC_V, venueLabel(l)]] : [[LIC_P, artistLine(l)]]).filter(([, t]) => t && t !== ttl); return `<button type="button" class="line sdev" data-ev="${esc(l.id)}" id="sd_${id}"><span><b class="tt">${esc(ttl)}</b><small class="li">${LIC_D}${fmtDate(l.date)}</small>${subs.map(([ic, t]) => `<small class="li">${ic}${esc(t)}</small>`).join("")}</span><b>›</b></button>`; };
   const cnt = keys => { const m = {}; evs.forEach(l => keys(l).forEach(x => { m[x] = (m[x] || 0) + 1; })); return Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ja")); };
   const gParts = GENRES.map(g => { const ls = evs.filter(l => genreOf(l) === g); return {g, n: ls.length, s: ls.reduce((s, l) => s + price(l), 0)}; }).filter(p => p.n);
-  const ys = cnt(l => yearOf(l) ? [yearOf(l)] : []).sort((a, b) => b[0].localeCompare(a[0])), ymax = Math.max(1, ...ys.map(y => y[1]));
+  const ys = cnt(l => yearOf(l) ? [yearOf(l)] : []).sort((a, b) => a[0].localeCompare(b[0]));
+  const ms = cnt(l => yearOf(l) ? [l.date.slice(5, 7)] : []).sort((a, b) => a[0].localeCompare(b[0])); /* 年の詳細集計の月別(参加した月だけ、古い順) */
+  const bars = (arr, kind, label) => { if(!arr.length) return `<div class="hint">データなし</div>`; const max = Math.max(...arr.map(x => x[1])), inner = arr.map(([x, c]) => `<button type="button" class="sdbar" data-sf="${kind}" data-sq="${esc(x)}"><span class="y">${esc(label(x))}</span><span class="t"><i style="width:${Math.max(4, Math.round(c / max * 100))}%"></i></span><span class="v">${c}回 ›</span></button>`).join(""); return arr.length > 5 ? `<div class="sdscroll yr" tabindex="-1">${inner}</div>` : inner; };
   const prefCnt = rows => prefKindTxt(rows.map(r => r[0])); /* 都道府県別の数(集計画面と同じ書き方) */
   const rank = (title, arr, kind, min, fmt) => {
     const rows = arr.filter(([, c]) => c >= (min || 1)); /* 件数での絞り込みはしない(全件表示)。ただし6件以上のときは全件をスクロール枠に入れる */
-    const rowH = ([name, c]) => kind ? `<button type="button" class="line" data-${kind === "area" || kind === "pref" ? "sf" : "sk"}="${kind}" data-sq="${esc(name)}"><span>${esc(name)}</span><b>${c}回 ›</b></button>` : `<div class="line"><span>${esc(name)}</span><b>${c}回</b></div>`;
+    const rowH = ([name, c]) => kind ? `<button type="button" class="line" data-${kind === "area" || kind === "pref" || kind === "genre" ? "sf" : "sk"}="${kind}" data-sq="${esc(name)}"><span>${esc(name)}</span><b>${c}回 ›</b></button>` : `<div class="line"><span>${esc(name)}</span><b>${c}回</b></div>`;
     const SD_TOP = 5;
     return sdSec(title, fmt ? fmt(rows) : `${rows.length}`, rows.length ? (rows.length > SD_TOP ? `<div class="sdscroll" tabindex="-1">${rows.map(rowH).join("")}</div>` : rows.map(rowH).join("")) : `<div class="hint">${min > 1 ? "2回以上はありません" : "データなし"}</div>`);
   };
-  const nbs = (() => { const ks = statKeys[k] || [], i = ks.indexOf(val); return {prev: i > 0 ? ks[i - 1] : "", next: i >= 0 && i < ks.length - 1 ? ks[i + 1] : ""}; })(); /* 集計画面と同じ並び順での、前後の出演者・会場 */
+  const nbs = (() => { const ks = isY ? [...new Set(lives.map(yearOf).filter(Boolean))].sort().reverse() /* 年は、集計の並び順に関わらず、新しい→古いに固定 */ : statKeys[k] || [], i = ks.indexOf(val); return {prev: i > 0 ? ks[i - 1] : "", next: i >= 0 && i < ks.length - 1 ? ks[i + 1] : ""}; })(); /* 集計画面と同じ並び順での、前後の出演者・会場 */
   const resetDd = () => { fGenre = []; fYear = []; fArea = []; fPref = []; fFrom = ""; fTo = ""; fDays = []; fPrice = []; fPMin = ""; fPMax = ""; fKw = []; kwDraft = {a: "", v: "", t: ""}; }; /* 一覧へ移るときは、集計のプルダウンの絞り込みを外す */
   $("#app").innerHTML = `
-    <div class="sdh"><small>${isA ? "出演者" : "会場"}</small><div class="nm">${esc(val)}</div></div>
+    <div class="sdh"><small>${isY ? "年" : isA ? "出演者" : "会場"}</small><div class="nm">${esc(val)}${isY ? "年" : ""}</div></div>
     <div class="stats">
       <div class="sc"><label>参加数</label><div class="card">${gParts.length ? donut(gParts.map(p => ({g: p.g, v: p.n})), "ジャンル別の参加数の内訳") : ""}<b>${n}</b></div></div>
       <div class="sc"><label>チケット代</label><div class="card">${gParts.length && spend ? donut(gParts.map(p => ({g: p.g, v: p.s})), "ジャンル別のチケット代の内訳") : ""}<b>${spend ? yen(spend) : "-"}</b></div></div>
     </div>
     ${gParts.length ? `<div class="gleg">${gParts.map(p => `<span><i style="--c:${gColor(p.g)}"></i>${esc(p.g)}</span>`).join("")}</div>` : ""}
     <div class="line"><span>平均チケット代</span><b>${priced ? yen(Math.round(spend / priced)) : "-"}</b></div>
-    <div class="sdsec">初めての参加イベント</div>${evBtn(first, "first")}
-    <div class="sdsec">直近の参加イベント</div>${evBtn(last, "last")}
-    ${sdSec("年別の参加数", `${ys.length}年`, ys.length ? (ys.length > 5 ? `<div class="sdscroll yr" tabindex="-1">` : "") + ys.map(([y, c]) => `<button type="button" class="sdbar" data-sf="year" data-sq="${esc(y)}"><span class="y">${y}年</span><span class="t"><i style="width:${Math.max(4, Math.round(c / ymax * 100))}%"></i></span><span class="v">${c}回 ›</span></button>`).join("") + (ys.length > 5 ? "</div>" : "") :`<div class="hint">データなし</div>`)}
-    ${isA
+    <div class="sdsec">最初の参加イベント</div>${evBtn(first, "first")}
+    <div class="sdsec">最後の参加イベント</div>${evBtn(last, "last")}
+    ${isY ? sdSec("月別の参加数", `${ms.length}か月`, bars(ms, "month", m => `${+m}月`)) : sdSec("年別の参加数", `${ys.length}年`, bars(ys, "year", y => `${y}年`))}
+    ${isY
+      ? rank("出演者別", cnt(l => canonArtists(l)), "artist", 1, r => `${r.length}組`) + rank("会場別", cnt(l => [...new Set(venueNamesOf(l).map(v => canon("venue", v)))]), "venue", 1, r => `${r.length}会場`) + rank("エリア別", cnt(l => areasOf(l)), "area", 1, r => `${r.length}エリア`) + rank("都道府県別", cnt(l => prefsOf(l)), "pref", 1, prefCnt) + rank("ジャンル別", cnt(l => [genreOf(l)]), "genre", 1, r => `${r.length}種類`)
+      : isA
       ? rank("よく一緒になる出演者(2回以上)", cnt(l => canonArtists(l).filter(a => a !== val)), "artist", 2, r => `${r.length}組`) + rank("会場別", cnt(l => [...new Set(venueNamesOf(l).map(v => canon("venue", v)))]), "venue", 1, r => `${r.length}会場`) + rank("エリア別", cnt(l => areasOf(l)), "area", 1, r => `${r.length}エリア`) + rank("都道府県別", cnt(l => prefsOf(l)), "pref", 1, prefCnt)
       : rank("出演者別", cnt(l => canonArtists(l)), "artist", 1, r => `${r.length}組`)}
-    <div class="bbar"><div class="bbar-in"><div class="bnav"><button type="button" class="btn sec" id="sdPrev" aria-label="前の${isA ? "出演者" : "会場"}" data-t="${esc(nbs.prev)}"${nbs.prev ? "" : " disabled"}>◀</button><button type="button" class="btn sec" id="sdNext" aria-label="次の${isA ? "出演者" : "会場"}" data-t="${esc(nbs.next)}"${nbs.next ? "" : " disabled"}>▶</button></div><button class="btn sec" id="sdList" aria-label="一覧"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button></div></div>`;
+    <div class="bbar"><div class="bbar-in"><div class="bnav"><button type="button" class="btn sec" id="sdPrev" aria-label="前の${isY ? "年" : isA ? "出演者" : "会場"}" data-t="${esc(nbs.prev)}"${nbs.prev ? "" : " disabled"}>◀</button><button type="button" class="btn sec" id="sdNext" aria-label="次の${isY ? "年" : isA ? "出演者" : "会場"}" data-t="${esc(nbs.next)}"${nbs.next ? "" : " disabled"}>▶</button></div><button class="btn sec" id="sdList" aria-label="一覧"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button></div></div>`;
   $("#sdPrev").onclick = () => { if(nbs.prev){ openSDetail(k, nbs.prev, cur.prev); slideIn("r"); } };
   $("#sdNext").onclick = () => { if(nbs.next){ openSDetail(k, nbs.next, cur.prev); slideIn("l"); } };
-  $("#sdList").onclick = () => { resetDd(); exact = null; fKw = [kwEx(k, val)]; query = ""; qLinked = false; linkDim = ""; linkVal = ""; setTab("list", {top: true}); };
+  $("#sdList").onclick = () => { resetDd(); exact = null; if(isY) fYear = [val]; else fKw = [kwEx(k, val)]; query = ""; qLinked = false; linkDim = ""; linkVal = ""; setTab("list", {top: true}); };
   /* 項目名(年別・会場別など)を押すと開閉。一覧の年見出しと同じ動き(再描画せず、その場で開閉) */
   document.querySelectorAll("#app .sdtog").forEach(h => {
     const tog = () => { const key = h.dataset.tg, c = !sdCol.has(key); if(c) sdCol.add(key); else sdCol.delete(key); h.classList.toggle("col", c); h.setAttribute("aria-expanded", String(!c)); if(h.nextElementSibling) h.nextElementSibling.hidden = c; };
@@ -2898,12 +2904,13 @@ function renderSDetail(){
   /* 年・エリア・都道府県を押すと、開いている出演者・会場と、その年・エリア・都道府県で絞り込んだ一覧へ */
   document.querySelectorAll("#app [data-sf]").forEach(b => b.onclick = () => {
     const d = b.dataset.sf, q = b.dataset.sq;
-    resetDd(); if(d === "year") fYear = [q]; else if(d === "area") fArea = [q]; else fPref = [q];
-    exact = null; fKw = [kwEx(k, val)]; query = ""; qLinked = false; linkDim = ""; linkVal = ""; 
+    resetDd(); if(isY) fYear = [val];
+    if(d === "year") fYear = [q]; else if(d === "month"){ fYear = [RANGE]; fFrom = `${val}-${q}-01`; fTo = `${val}-${q}-${String(new Date(+val, +q, 0).getDate()).padStart(2, "0")}`; } else if(d === "area") fArea = [q]; else if(d === "genre") fGenre = [q]; else fPref = [q];
+    exact = null; fKw = isY ? [] : [kwEx(k, val)]; query = ""; qLinked = false; linkDim = ""; linkVal = ""; 
     setTab("list", {top: true});
   });
   document.querySelectorAll("#app [data-ev]").forEach(b => b.onclick = () => { openDetail(b.dataset.ev, cur); slideIn("l"); });
-  document.querySelectorAll("#app [data-sk]").forEach(b => b.onclick = () => { /* 共演者・会場別・出演者別の行は、開いている出演者・会場で絞り込み+押した名前を、検索ボックスではなく絞り込み(出演者・会場の完全一致)に入れた一覧へ */ resetDd(); exact = null; fKw = [kwEx(k, val), kwEx(b.dataset.sk, b.dataset.sq)]; query = ""; qLinked = false; linkDim = ""; linkVal = ""; setTab("list", {top: true}); });
+  document.querySelectorAll("#app [data-sk]").forEach(b => b.onclick = () => { /* 共演者・会場別・出演者別の行は、開いている出演者・会場で絞り込み+押した名前を、検索ボックスではなく絞り込み(出演者・会場の完全一致)に入れた一覧へ */ resetDd(); exact = null; if(isY) fYear = [val]; fKw = (isY ? [] : [kwEx(k, val)]).concat([kwEx(b.dataset.sk, b.dataset.sq)]); query = ""; qLinked = false; linkDim = ""; linkVal = ""; setTab("list", {top: true}); });
 }
 
 
@@ -2979,7 +2986,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.29.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3144,7 +3151,7 @@ function openDetail(id, from, span){
   saveScroll(); sub = true; subKind = "detail";
   SC.scrollTo(0, 0);
   $("#fab").style.display = "none";
-  const nb = (() => { const r = calSpanNow ? calSpanRows(calSpanNow) : detailFrom ? lives.filter(x => detailFrom.kind === "artist" ? canonArtists(x).includes(detailFrom.value) : venueNamesOf(x).some(v => canon("venue", v) === detailFrom.value)).sort(byOldToNew) : listRows(), i = r.findIndex(x => x.id === l.id); return {prev: i > 0 ? r[i - 1].id : "", next: i >= 0 && i < r.length - 1 ? r[i + 1].id : ""}; })(); /* いまの一覧(絞り込み・並び順)での前後のイベント。詳細集計の「初めて・直近の参加イベント」から開いたときは、その出演者・会場のイベントだけを古い→新しいの順に固定した並び(◀が古い、▶が新しい)での前後 */
+  const nb = (() => { const r = calSpanNow ? calSpanRows(calSpanNow) : detailFrom ? lives.filter(sdHit(detailFrom.kind, detailFrom.value)).sort(detailFrom.kind === "year" ? orderBy(false) /* 年の詳細集計からは、新しい→古いに固定 */ : byOldToNew) : listRows(), i = r.findIndex(x => x.id === l.id); return {prev: i > 0 ? r[i - 1].id : "", next: i >= 0 && i < r.length - 1 ? r[i + 1].id : ""}; })(); /* いまの一覧(絞り込み・並び順)での前後のイベント。詳細集計の「初めて・直近の参加イベント」から開いたときは、その出演者・会場のイベントだけを古い→新しいの順に固定した並び(◀が古い、▶が新しい)での前後 */
   const row = (k, v) => v ? `<div class="field"><small>${k}</small><div>${esc(v)}</div></div>` : "";
   $("#app").innerHTML = `
     <div class="ticket" data-g="${esc(genreOf(l))}">
