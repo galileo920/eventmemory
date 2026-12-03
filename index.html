@@ -286,7 +286,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .cal-cell .ds{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:6px}
 .cdot{display:block;width:7px;height:7px;border-radius:50%;background:var(--g,var(--g-music))}
 .cal-cell .dn{font-size:11px;color:var(--sub);line-height:7px}
-.cal-day{margin:14px 0 8px;font-size:12px;font-weight:500;color:var(--sub)}
+.cal-day{margin:14px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
 .stub.old{border-width:2px;border-color:color-mix(in srgb,var(--g) 38%,var(--surface))}
 .stub.old .when{flex:0 0 76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:12px 6px;border-right:2px dashed color-mix(in srgb,var(--g) 38%,var(--surface));background:color-mix(in srgb,var(--g) 14%,var(--surface))}
 .stub.old .when .y{font-family:var(--font-mono);font-size:11px;color:var(--sub)}
@@ -2574,7 +2574,7 @@ function grpCardHtml(it, head){
 let calSpanNow = ""; /* カレンダーから開いた詳細の◀▶が、たどる範囲(日付、または月)。空なら一覧の並び */
 /* ---------- カレンダー表示(一覧の表示切り替えの1つ) ---------- */
 /* 月のカレンダー。日付ごとにジャンル色の点を、イベントの数だけ(最大3つ、4件以上は+件数)出す。日付を押すと、その日のイベントを下に全件並べる */
-let calY = null, calM = 0, calSel = "";
+let calY = null, calM = 0, calSel = "", calFsig = "";
 const calKey = (y, m, d) => y + "-" + String(m + 1).padStart(2, "0") + "-" + String(d).padStart(2, "0");
 const calSpanRows = k => listRows().filter(l => String(l.date || "").startsWith(k)); /* 詳細の◀▶で、選んだ日(日付を外しているときはその月)のイベントだけを、一覧の並び順でたどる */
 function calCardHtml(l){
@@ -2596,6 +2596,9 @@ function fillCal(rows){
   const now = new Date(), todayK = calKey(now.getFullYear(), now.getMonth(), now.getDate());
   if(calY === null){ calY = now.getFullYear(); calM = now.getMonth(); calSel = todayK; }
   if(!loaded){ box.innerHTML = `<div class="empty">読み込み中…</div>`; return; }
+  /* 絞り込み・検索をしているときは、一番上に表示されるイベントの年月を出す。条件か並び順が変わったときだけ移る(月を送ったあとは動かさない) */
+  { const fOn = activeChips().length > 0 || !!String(query || "").trim() || !!exact, fsig = fOn ? JSON.stringify([activeChips().map(c => c.id + c.v), query, exact && [exact.kind, exact.value], sortAsc]) : "";
+    if(fsig !== calFsig){ calFsig = fsig; const top = fOn ? rows.find(l => /^\d{4}-\d{2}/.test(l.date || "")) : null; if(top){ calY = +top.date.slice(0, 4); calM = +top.date.slice(5, 7) - 1; calSel = ""; } } }
   const byDay = new Map(); let undated = 0;
   rows.forEach(l => { if(!/^\d{4}-\d{2}-\d{2}/.test(l.date || "")){ undated++; return; } const k = l.date.slice(0, 10); if(!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(l); });
   const first = new Date(calY, calM, 1).getDay(), dim = new Date(calY, calM + 1, 0).getDate(), dp = new Date(calY, calM, 0).getDate(), total = Math.ceil((first + dim) / 7) * 7;
@@ -2938,7 +2941,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.28.8</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.28.9</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
