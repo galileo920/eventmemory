@@ -322,6 +322,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .ticket button.lk.gchip{display:block;width:fit-content;max-width:100%;margin:-4px 0 8px;padding:3px 12px;border-radius:999px;background:color-mix(in srgb,var(--g,var(--g-music)) 16%,var(--surface));color:color-mix(in srgb,var(--g,var(--g-music)) 65%,var(--ink));font-size:13px;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
 .tagchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .tagchips button.lk{max-width:100%;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:13px;text-decoration:none;overflow-wrap:anywhere}
+.tagsec>small{display:block;color:var(--sub);font-size:12px;font-weight:500;margin:0 0 4px 4px}
 .field{margin-bottom:12px}
 .field small{display:block;color:var(--sub);font-size:12px;font-weight:500;margin:0 0 4px 4px}
 .field div{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px} /* 項目名はカードの外(上)、内容だけをカードに入れる */
@@ -2996,7 +2997,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.3</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.4</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3174,7 +3175,7 @@ function openDetail(id, from, span){
     ${row("チケット代", l.price !== "" && l.price != null ? yen(l.price) : "")}
     ${areasOf(l).length ? `<div class="field"><small>エリア</small><div>${areasOf(l).map(a => lkBtn("area", a)).join("、")}</div></div>` : ""}
     ${(() => { const t = String(l.setlist || "").trim(); return t ? `<div class="field"><small>詳細</small><div>${linkify(t)}</div></div>` : ""; })()}
-    ${(() => { const g = tagsOf(l); return g.length ? `<div class="tagchips">${g.map(n => lkBtn("tag", n)).join("")}</div>` : ""; })()}
+    ${(() => { const g = tagsOf(l); return g.length ? `<div class="tagsec"><small>タグ</small><div class="tagchips">${g.map(n => lkBtn("tag", n)).join("")}</div></div>` : ""; })()}
     <div class="bbar"><div class="bbar-in"><div class="bnav"><button type="button" class="btn sec" id="prevEv" aria-label="前のイベント" data-t="${esc(nb.prev)}"${nb.prev ? "" : " disabled"}>◀</button><button type="button" class="btn sec" id="nextEv" aria-label="次のイベント" data-t="${esc(nb.next)}"${nb.next ? "" : " disabled"}>▶</button></div><button class="btn sec" id="edit">編集</button></div></div>
   `;
   bindPhotoGallery(l);
