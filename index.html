@@ -318,6 +318,10 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .ticket .m{font-family:var(--font-mono);font-size:14px;margin-top:10px}
 .ticket .m .mi{position:relative;padding-left:20px}
 .ticket .m .lic{position:absolute;left:0;top:4px;width:14px;height:14px}
+/* 詳細のジャンル(チケット内のいちばん上)とタグ(画面のいちばん下)のチップ */
+.ticket button.lk.gchip{display:block;width:fit-content;max-width:100%;margin:-4px 0 8px;padding:3px 12px;border-radius:999px;background:color-mix(in srgb,var(--g,var(--g-music)) 16%,var(--surface));color:color-mix(in srgb,var(--g,var(--g-music)) 65%,var(--ink));font-size:13px;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+.tagchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tagchips button.lk{max-width:100%;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:13px;text-decoration:none;overflow-wrap:anywhere}
 .field{margin-bottom:12px}
 .field small{display:block;color:var(--sub);font-size:12px;font-weight:500;margin:0 0 4px 4px}
 .field div{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px} /* 項目名はカードの外(上)、内容だけをカードに入れる */
@@ -2992,7 +2996,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.3</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3161,7 +3165,7 @@ function openDetail(id, from, span){
   const row = (k, v) => v ? `<div class="field"><small>${k}</small><div>${esc(v)}</div></div>` : "";
   $("#app").innerHTML = `
     <div class="ticket" data-g="${esc(genreOf(l))}">
-      ${photoGalleryHtml(l)}<div class="a">${esc(l.title || artistLine(l) || "(未入力)")}</div>
+      <button type="button" class="lk gchip" data-lk="genre" data-q="${esc(genreOf(l))}">${esc(genreOf(l))}</button>${photoGalleryHtml(l)}<div class="a">${esc(l.title || artistLine(l) || "(未入力)")}</div>
       <div class="m"><div class="mi">${LIC_D}${fmtDate(l.date)}</div>${(() => { const g = gCfg(genreOf(l)), p = [l.open && (g.openLabel || "開場") + " " + fmtTime(l.open), l.start && (g.startLabel || "開演") + " " + fmtTime(l.start)].filter(Boolean); return p.length ? `<div class="mi">${LIC_C}${esc(p.join(" ／ "))}</div>` : ""; })()}${venueLabel(l) ? `<div class="mi">${LIC_V}${venueLinks(l)}</div>` : ""}</div>
     </div>
     ${(() => { const a = artistsOf(l); return a.length > 10 ? `<div class="field scroll"><small>出演者</small><div tabindex="0">${a.map(n => lkBtn("artist", n)).join("\n")}</div></div>` : (a.length ? `<div class="field"><small>出演者</small><div>${a.map(n => lkBtn("artist", n)).join("\n")}</div></div>` : ""); })()}
@@ -3169,9 +3173,8 @@ function openDetail(id, from, span){
     ${row("座席・整理番号", l.seat)}
     ${row("チケット代", l.price !== "" && l.price != null ? yen(l.price) : "")}
     ${areasOf(l).length ? `<div class="field"><small>エリア</small><div>${areasOf(l).map(a => lkBtn("area", a)).join("、")}</div></div>` : ""}
-    <div class="field"><small>ジャンル</small><div>${lkBtn("genre", genreOf(l))}</div></div>
     ${(() => { const t = String(l.setlist || "").trim(); return t ? `<div class="field"><small>詳細</small><div>${linkify(t)}</div></div>` : ""; })()}
-    ${(() => { const g = tagsOf(l); return g.length ? `<div class="field"><small>タグ</small><div>${g.map(n => lkBtn("tag", n)).join("、")}</div></div>` : ""; })()}
+    ${(() => { const g = tagsOf(l); return g.length ? `<div class="tagchips">${g.map(n => lkBtn("tag", n)).join("")}</div>` : ""; })()}
     <div class="bbar"><div class="bbar-in"><div class="bnav"><button type="button" class="btn sec" id="prevEv" aria-label="前のイベント" data-t="${esc(nb.prev)}"${nb.prev ? "" : " disabled"}>◀</button><button type="button" class="btn sec" id="nextEv" aria-label="次のイベント" data-t="${esc(nb.next)}"${nb.next ? "" : " disabled"}>▶</button></div><button class="btn sec" id="edit">編集</button></div></div>
   `;
   bindPhotoGallery(l);
