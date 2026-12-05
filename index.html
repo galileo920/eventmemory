@@ -426,7 +426,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .stub.grp .when .w{white-space:nowrap}
 .grid .stub.grp{grid-column:1/-1;margin-bottom:0}
 .stub.sub:not(.tile){margin-left:18px;width:calc(100% - 18px)}
-.vmrow{display:flex;align-items:center;gap:8px;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer;-webkit-appearance:none}
+.vmrow,.vmcand{display:flex;align-items:center;gap:8px;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer;-webkit-appearance:none}
 .vmn{flex:1;min-width:0;overflow-wrap:anywhere}
 .vmn small{display:block;font-size:12px;color:var(--sub)}
 .vms{flex:none;font-size:12px;color:var(--sub)}.vms.ok{color:var(--ok)}
@@ -992,9 +992,11 @@ function venueCardHtml(){
     const sub = [[...r.prefs.keys()].join("・"), r.old.size ? "旧名: " + [...r.old].join("、") : ""].filter(Boolean).join(" ／ ");
     const d = open ? vmDraft : null;
     return `<button type="button" class="vmrow" data-vm="${esc(r.name)}" aria-expanded="${open}"><span class="vmn">${esc(r.name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><span class="vms ${cls}">${label}</span></button>${open ? `<div class="vmedit">
-      <label for="vmAddr" style="margin-top:0">住所</label><div class="cw"><input id="vmAddr" placeholder=" " autocomplete="off" value="${esc(d.addr)}"><button type="button" class="cx" data-clr="vmAddr" aria-label="クリア">×</button></div>
+      <button type="button" class="btn sec" id="vmByName" style="margin-top:0">会場名で指定</button>
+      <div id="vmCands"></div>
+      <label for="vmAddr">住所</label><div class="cw"><input id="vmAddr" placeholder=" " autocomplete="off" value="${esc(d.addr)}"><button type="button" class="cx" data-clr="vmAddr" aria-label="クリア">×</button></div>
       <label for="vmLL">緯度・経度</label><div class="cw"><input id="vmLL" placeholder="35.6900, 139.7000" autocomplete="off" value="${esc(d.ll)}"><button type="button" class="cx" data-clr="vmLL" aria-label="クリア">×</button></div>
-      <div class="hint" style="margin-top:4px">地図アプリでコピーした「緯度, 経度」を貼り付けるか、住所または地図で指定します。住所や地図で指定するときは、入力した住所や位置をOpenStreetMapの検索サービスに送ります(© OpenStreetMap contributors)。</div>
+      <div class="hint" style="margin-top:4px">地図アプリでコピーした「緯度, 経度」を貼り付けるか、会場名・住所・地図でも指定できます。会場名・住所・地図で指定するときは、会場名や入力した住所、位置をOpenStreetMapの検索サービスに送ります(© OpenStreetMap contributors)。</div>
       <button type="button" class="btn sec" id="vmByAddr">住所で指定</button>
       <button type="button" class="btn sec" id="vmPickBtn">${vmPickOn ? "地図を閉じる" : "地図で指定"}</button>
       ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">地図を押した位置が緯度・経度に入ります。住所が空欄なら、住所も入ります。</div><div id="vmSlot"></div>` : ""}
@@ -1061,6 +1063,16 @@ async function vmFindLL(addr){
   }
   return null;
 }
+/* 会場名で探す。登録されている都道府県があれば、その中の候補だけにする。自動では決めず、候補(最大5件)から選ぶ */
+async function vmFindByName(name){
+  const j = await nomi(`search?limit=20&countrycodes=jp&addressdetails=1&q=${encodeURIComponent(name)}`);
+  const r = vmRows().find(x => x.name === name), prefs = r ? [...r.prefs.keys()] : [];
+  const prefOf = x => { const a = x.address || {}, m = /^JP-(\d\d)$/.exec(a["ISO3166-2-lvl4"] || ""); return (m && PREFS[+m[1] - 1]) || a.province || a.state || ""; };
+  return (Array.isArray(j) ? j : []).filter(x => isFinite(+x.lat) && isFinite(+x.lon) && (!prefs.length || prefs.includes(prefOf(x)))).slice(0, 5).map(x => {
+    const addr = vmAddrText(x), full = String(x.display_name || "");
+    return {name: x.name || full.split(",")[0], addr, label: addr || full, lat: +(+x.lat).toFixed(6), lng: +(+x.lon).toFixed(6)};
+  });
+}
 /* 地図で指定した位置の住所を、住所欄が空欄のときだけ入れる(入力済みの住所は変えない) */
 async function vmFillAddr(lat, lng){
   const name = vmOpen, no = ++vmTapNo, box = $("#vmAddr");
@@ -1108,6 +1120,25 @@ function bindVenueCard(rerender){
   if(!$("#vmSave")) return;
   $("#vmAddr").addEventListener("input", e => { vmDraft.addr = e.target.value; });
   $("#vmLL").addEventListener("input", e => { vmDraft.ll = e.target.value; });
+  $("#vmByName").onclick = async e => {
+    const b = e.currentTarget, name = vmOpen, box = $("#vmCands");
+    b.disabled = true; vmTapNo++; box.replaceChildren(); msg("", "会場名で探しています…");
+    try {
+      const list = await vmFindByName(name);
+      if(vmOpen !== name || !box.isConnected) return;
+      if(!list.length) return msg("err", "見つかりませんでした。住所か地図で指定してください。");
+      msg("", "");
+      box.innerHTML = `<div class="hint" style="margin-top:8px">当てはまる場所を選んでください。</div>` + list.map((c, i) => `<button type="button" class="vmcand" data-vmc="${i}"><span class="vmn">${esc(c.name)}<small>${esc(c.label)}</small></span></button>`).join("");
+      box.querySelectorAll("[data-vmc]").forEach(x => x.onclick = () => {
+        const c = list[+x.dataset.vmc];
+        vmTapNo++; vmDraft.ll = `${c.lat}, ${c.lng}`;
+        if(!String(vmDraft.addr || "").trim() && c.addr) vmDraft.addr = c.addr; /* 入力済みの住所は置き換えない */
+        keep(name, () => {});
+        msg("ok", "反映しました。確認して保存してください。");
+      });
+    } catch(err){ if(vmOpen === name) msg("err", "検索できませんでした。通信状況を確認してください。"); }
+    finally { b.disabled = false; }
+  };
   $("#vmByAddr").onclick = async e => {
     const b = e.currentTarget, name = vmOpen, addr = $("#vmAddr").value.trim();
     if(!addr) return msg("err", "住所を入力してください。");
@@ -3409,7 +3440,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.34.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.35.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
