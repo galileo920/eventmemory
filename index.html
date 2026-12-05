@@ -313,8 +313,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .jp-msg{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;text-align:center;font-size:12px;color:var(--sub)}
 .jp-pin b{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;border:2px solid var(--surface);background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .jp-pin.on b{background:var(--g-music);color:#fff}
-.jp-pin small{display:none;position:absolute;left:50%;top:32px;transform:translateX(-50%);white-space:nowrap;font-size:11px;line-height:1.4;color:var(--ink);text-shadow:0 0 3px var(--surface),0 0 3px var(--surface)}
-.jp-map.names .jp-pin small,.jp-pin.on small{display:block}
+.jp-pin.many b{width:40px;height:40px}
 .leaflet-control-attribution{padding:1px 6px;font-size:10px;line-height:1.5;background:rgba(255,255,255,.8);color:#333}
 .leaflet-control-attribution a{color:#1f5fbf;text-decoration:none}
 .cal-day{margin:14px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
@@ -2780,14 +2779,34 @@ const loadLeaflet = () => window.L ? Promise.resolve() : (leafletP || (leafletP 
   const s = document.createElement("script"); s.src = LEAFLET_JS;
   s.onload = () => window.L ? ok() : ng(); s.onerror = ng; document.head.appendChild(s);
 }).catch(e => { leafletP = null; throw e; })));
+/* 画面上で丸が重なる近さのものは、1つにまとめる(数字は合計)。重なりがなくなるまで繰り返す。拡大・縮小のたびに作り直す */
+function clusterMarks(){
+  const z = jpMap.getZoom(), size = g => g.prefs.length > 1 ? 40 : 32;
+  const gs = [];
+  PREFS.forEach((p, i) => { const n = mapCounts.get(p); if(!n) return; const pt = jpMap.project(PREF_LL[i], z); gs.push({x: pt.x, y: pt.y, n, prefs: [p], lls: [PREF_LL[i]]}); });
+  for(;;){
+    let a = -1, b = -1, best = 0;
+    for(let i = 0; i < gs.length; i++) for(let j = i + 1; j < gs.length; j++){
+      const over = (size(gs[i]) + size(gs[j])) / 2 - Math.hypot(gs[i].x - gs[j].x, gs[i].y - gs[j].y);
+      if(over > best){ best = over; a = i; b = j; }
+    }
+    if(a < 0) return gs;
+    const g = gs[a], h = gs[b], n = g.n + h.n; /* いちばん重なっている2つから順にまとめる。位置は件数の多いほうに寄せる */
+    gs[a] = {x: (g.x * g.n + h.x * h.n) / n, y: (g.y * g.n + h.y * h.n) / n, n, prefs: g.prefs.concat(h.prefs), lls: g.lls.concat(h.lls)};
+    gs.splice(b, 1);
+  }
+}
 function drawMarks(){
   if(!jpMap) return;
   mapLayer.clearLayers();
-  PREFS.forEach((p, i) => {
-    const n = mapCounts.get(p); if(!n) return;
-    const on = p === mapSel, short = p === "北海道" ? p : p.slice(0, -1);
-    const icon = L.divIcon({className: "jp-pin" + (on ? " on" : ""), iconSize: [32, 32], iconAnchor: [16, 16], html: `<b>${n}</b><small>${short}</small>`});
-    L.marker(PREF_LL[i], {icon, title: `${p} ${n}件`, alt: `${p} ${n}件`, zIndexOffset: on ? 1000 : 0, riseOnHover: true}).on("click", () => { mapSel = mapSel === p ? "" : p; fillMap(mapRowsNow); }).addTo(mapLayer);
+  clusterMarks().forEach(g => {
+    const many = g.prefs.length > 1, d = many ? 40 : 32, on = g.prefs.includes(mapSel), label = `${g.prefs.join("・")} ${g.n}件`;
+    const icon = L.divIcon({className: "jp-pin" + (many ? " many" : "") + (on ? " on" : ""), iconSize: [d, d], iconAnchor: [d / 2, d / 2], html: `<b>${g.n}</b>`});
+    const ll = many ? jpMap.unproject([g.x, g.y], jpMap.getZoom()) : g.lls[0];
+    L.marker(ll, {icon, title: label, alt: label, zIndexOffset: on ? 1000 : 0, riseOnHover: true}).on("click", () => {
+      if(many){ jpMap.fitBounds(g.lls, {padding: [40, 40], maxZoom: 10}); return; } /* まとめた丸は、その場所を拡大して分ける */
+      const p = g.prefs[0]; mapSel = mapSel === p ? "" : p; fillMap(mapRowsNow);
+    }).addTo(mapLayer);
   });
 }
 function showMap(slot){
@@ -2804,8 +2823,7 @@ function showMap(slot){
     jpMap.attributionControl.setPrefix(false);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(jpMap);
     mapLayer = L.layerGroup().addTo(jpMap);
-    const names = () => mapEl.classList.toggle("names", jpMap.getZoom() >= 6); /* 県名は、拡大したときと選んだ丸だけに出す */
-    jpMap.on("zoomend", names); names();
+    jpMap.on("zoomend", drawMarks);
     drawMarks();
   }).catch(() => { mapEl.innerHTML = `<div class="jp-msg">地図を読み込めませんでした。通信できる状態で、表示を切り替え直してください。</div>`; });
 }
@@ -3181,7 +3199,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.32.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.32.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
