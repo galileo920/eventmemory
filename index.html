@@ -1609,6 +1609,7 @@ function kwAdd(f, text){
 function kwFlush(){ let ch = false; KW_FIELDS.forEach(F => { const i = $("#kwi_" + F.f), v = i ? i.value : kwDraft[F.f]; if(String(v || "").trim() && kwAdd(F.f, v)) ch = true; }); return ch; }
 function kwShowSugg(f, typed){
   const box = $("#kwsug_" + f); if(!box) return;
+  if(suggDismissed && suggDismissed === $("#kwi_" + f)) return;
   const c = kwCands(f, typed);
   if(c.length) document.querySelectorAll("#fsheet .kwsug").forEach(o => { if(o !== box){ o.innerHTML = ""; o._c = []; } }); /* 候補の一覧は一度に1つだけ(キーボードを閉じても残すため) */
   box.innerHTML = c.length ? `<div class="sugg">${c.map((x, i) => `<button type="button" data-kwc="${i}">${esc(x.name)}</button>`).join("")}</div>` : "";
@@ -2311,6 +2312,7 @@ function qCands(typed){
   }).filter(g => g.items.length);
 }
 function qShowSugg(box, typed){
+  if(suggDismissed && suggDismissed === document.querySelector("#q")) return;
   const g = qCands(typed); let n = 0;
   box._c = g.flatMap(x => x.items);
   box.innerHTML = g.map(x => `<div class="qsh">${x.t}</div>` + x.items.map(it => `<button type="button" data-qi="${n++}">${esc(it)}</button>`).join("")).join("");
@@ -2359,17 +2361,31 @@ window.addEventListener("click", e => {
   const t = e.target, shown = x => x.offsetParent !== null;
   const close = [];
   const qb = document.querySelector("#qsug");
-  if(qb && qb.innerHTML && shown(qb) && !t.closest(".qrow .cw")) close.push(() => { qb.innerHTML = ""; });
+  if(qb && qb.innerHTML && shown(qb) && !t.closest(".qrow .cw")) close.push(() => { dismissSugg(document.querySelector("#q")); qb.innerHTML = ""; });
   document.querySelectorAll(".sugg").forEach(box => {
     const i = box._input; if(!i || !shown(box)) return;
     const field = i.closest(".cw") || i;
-    if(!box.contains(t) && !field.contains(t)) close.push(() => box.remove());
+    if(!box.contains(t) && !field.contains(t)) close.push(() => { dismissSugg(i); box.remove(); });
   });
   document.querySelectorAll("#fsheet .kwsug").forEach(box => {
-    if(box.innerHTML && shown(box) && !box.closest(".kwsec").querySelector(".kwrow").contains(t) && !box.contains(t)) close.push(() => { box.innerHTML = ""; box._c = []; });
+    if(box.innerHTML && shown(box) && !box.closest(".kwsec").querySelector(".kwrow").contains(t) && !box.contains(t)) close.push(() => { dismissSugg(box.closest(".kwsec").querySelector("input")); box.innerHTML = ""; box._c = []; });
   });
   if(!close.length) return;
   close.forEach(f => f()); e.preventDefault(); e.stopPropagation();
+}, true);
+/* 外を押して候補を閉じた欄は、もう一度その欄を押すまで候補を出し直さない。
+   iPhoneは日本語の変換中に外を押すと、閉じた直後に同じ欄を選び直して文字を確定するので、確定を待ってから入力状態を解除する */
+var suggDismissed = null, suggDismissedAt = 0;
+function dismissSugg(i){ suggDismissed = i; suggDismissedAt = Date.now(); }
+["pointerdown", "touchstart"].forEach(type => window.addEventListener(type, e => { if(e.target === suggDismissed) suggDismissed = null; }, {capture: true, passive: true}));
+window.addEventListener("focusin", e => {
+  const i = e.target; if(i !== suggDismissed) return;
+  if(Date.now() - suggDismissedAt > 1000){ suggDismissed = null; return; } /* 時間がたってから選ばれたときは、ふつうに扱う */
+  let done = false;
+  const leave = () => { if(done) return; done = true; i.removeEventListener("compositionend", later); if(suggDismissed === i && document.activeElement === i) i.blur(); };
+  const later = () => setTimeout(leave, 0);
+  i.addEventListener("compositionend", later);
+  setTimeout(leave, 200); /* 確定の通知が届かない場合 */
 }, true);
 /* 検索欄は作り直さず、結果の部分だけ更新する(日本語入力を妨げないため) */
 /* 出演者・会場が未入力のイベントを表す印(集計の「未入力」と、一覧の絞り込みで使う) */
@@ -3027,7 +3043,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.8</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.9</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3320,6 +3336,7 @@ function regCands(kind, typed, skipNames){
     .sort((a, b) => b.n - a.n), 6, o => norm(o.name) === t);
 }
 function showSugg(input, cands, onPick){
+  if(input === suggDismissed) return;
   document.querySelectorAll(".sugg").forEach(e => e.remove());
   if(!cands.length) return;
   const box = document.createElement("div");
