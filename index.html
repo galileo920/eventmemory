@@ -2799,7 +2799,11 @@ function clusterMarks(){
 function drawMarks(){
   if(!jpMap) return;
   mapLayer.clearLayers();
-  clusterMarks().forEach(g => {
+  const groups = clusterMarks();
+  if(mapSel && groups.some(g => g.prefs.length > 1 && g.prefs.includes(mapSel))){ /* 選んでいる県がほかとまとまったら、選択を外して一覧を全件に戻す */
+    mapSel = ""; queueMicrotask(() => { if(mapEl.isConnected) fillMap(mapRowsNow); });
+  }
+  groups.forEach(g => {
     const many = g.prefs.length > 1, d = many ? 40 : 32, on = g.prefs.includes(mapSel), label = `${g.prefs.join("・")} ${g.n}件`;
     const icon = L.divIcon({className: "jp-pin" + (many ? " many" : "") + (on ? " on" : ""), iconSize: [d, d], iconAnchor: [d / 2, d / 2], html: `<b>${g.n}</b>`});
     const ll = many ? jpMap.unproject([g.x, g.y], jpMap.getZoom()) : g.lls[0];
@@ -2817,7 +2821,7 @@ function showMap(slot){
   loadLeaflet().then(() => {
     if(jpMap || !mapEl.isConnected) return;
     mapEl.innerHTML = "";
-    jpMap = L.map(mapEl, {zoomSnap: 0.25, minZoom: 3, maxZoom: 10, maxBounds: [[18,115],[52,156]], maxBoundsViscosity: 0.8});
+    jpMap = L.map(mapEl, {zoomSnap: 0.25, minZoom: 3, maxZoom: 18, maxBounds: [[18,115],[52,156]], maxBoundsViscosity: 0.8});
     const b = L.latLngBounds(JP_BOUNDS); if(mapCounts.get("沖縄県")) b.extend(PREF_LL[46]);
     jpMap.fitBounds(b, {padding: [18, 18]});
     jpMap.attributionControl.setPrefix(false);
@@ -3199,7 +3203,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.32.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.32.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
