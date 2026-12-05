@@ -994,9 +994,10 @@ function venueCardHtml(){
     return `<button type="button" class="vmrow" data-vm="${esc(r.name)}" aria-expanded="${open}"><span class="vmn">${esc(r.name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><span class="vms ${cls}">${label}</span></button>${open ? `<div class="vmedit">
       <label for="vmAddr" style="margin-top:0">住所</label><div class="cw"><input id="vmAddr" placeholder=" " autocomplete="off" value="${esc(d.addr)}"><button type="button" class="cx" data-clr="vmAddr" aria-label="クリア">×</button></div>
       <label for="vmLL">緯度・経度</label><div class="cw"><input id="vmLL" placeholder="35.6900, 139.7000" autocomplete="off" value="${esc(d.ll)}"><button type="button" class="cx" data-clr="vmLL" aria-label="クリア">×</button></div>
-      <div class="hint" style="margin-top:4px">地図アプリでコピーした「緯度, 経度」を貼り付けるか、下の地図で指定します。</div>
+      <div class="hint" style="margin-top:4px">地図アプリでコピーした「緯度, 経度」を貼り付けるか、住所または地図で指定します。住所や地図で指定するときは、入力した住所や位置をOpenStreetMapの検索サービスに送ります(© OpenStreetMap contributors)。</div>
+      <button type="button" class="btn sec" id="vmByAddr">住所で指定</button>
       <button type="button" class="btn sec" id="vmPickBtn">${vmPickOn ? "地図を閉じる" : "地図で指定"}</button>
-      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">地図を押した位置が緯度・経度に入ります。</div><div id="vmSlot"></div>` : ""}
+      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">地図を押した位置が緯度・経度に入ります。住所が空欄なら、住所も入ります。</div><div id="vmSlot"></div>` : ""}
       <div class="status" id="vmSt"></div>
       <button type="button" class="btn" id="vmSave">保存</button>
       ${info ? `<button type="button" class="btn sec" id="vmDel"><span>登録を削除</span></button>` : ""}
@@ -1009,6 +1010,71 @@ function venueCardHtml(){
     <div class="hint" style="margin:0 0 4px">登録済み ${done} ／ 全${rows.length}会場</div>
     <div class="vmlist">${shown.length ? shown.map(row).join("") : `<div class="hint">${rows.length ? "未登録の会場はありません。" : "会場の入ったイベントがありません。"}</div>`}</div>
   </div>`;
+}
+/* 住所と緯度・経度の取得は、OpenStreetMapの検索サービス(Nominatim)を使う。利用規約に合わせて、呼び出しは1秒に1回まで、
+   同じ問い合わせは結果を使い回す。ボタンや地図を押したときだけ呼び、入力中の候補表示には使わない */
+const NOMI = "https://nominatim.openstreetmap.org/";
+const nomiCache = new Map();
+let nomiQueue = Promise.resolve(), nomiLast = 0, vmTapNo = 0;
+function nomi(path){
+  if(nomiCache.has(path)) return Promise.resolve(nomiCache.get(path));
+  const run = nomiQueue.then(async () => {
+    if(nomiCache.has(path)) return nomiCache.get(path);
+    const wait = nomiLast + 1100 - Date.now(); if(wait > 0) await new Promise(r => setTimeout(r, wait));
+    nomiLast = Date.now();
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
+    try {
+      const r = await fetch(NOMI + path + "&format=jsonv2&accept-language=ja", {signal: c.signal});
+      if(!r.ok) throw new Error("nominatim " + r.status);
+      const j = await r.json(); nomiCache.set(path, j); return j;
+    } finally { clearTimeout(t); }
+  });
+  nomiQueue = run.catch(() => {});
+  return run;
+}
+/* 返ってきた住所の部品を、日本の住所の順(都道府県 → 市区町村 → 町名 → 番地)につなげる */
+function vmAddrText(j){
+  const a = j && j.address; if(!a || (a.country_code && a.country_code !== "jp")) return "";
+  const m = /^JP-(\d\d)$/.exec(a["ISO3166-2-lvl4"] || ""), pref = (m && PREFS[+m[1] - 1]) || a.province || a.state || "";
+  const parts = [];
+  [a.county, a.city || a.town || a.village, a.city_district, a.suburb, a.quarter, a.neighbourhood].forEach(x => {
+    if(!x || x === pref || parts.includes(x)) return;
+    if(parts.length && x.startsWith(parts[parts.length - 1])) parts.pop(); /* 「後楽」の次が「後楽一丁目」なら、後ろだけ残す */
+    parts.push(x);
+  });
+  return parts.length ? pref + parts.join("") + [a.block_number, a.house_number].filter(Boolean).join("-") : "";
+}
+/* 住所から位置を探す。番地まで見つからないときは、丁目 → 町名の順に短くして探し直す */
+function vmQueries(addr){
+  const t = String(addr || "").normalize("NFKC").replace(/〒?\s*\d{3}-\d{4}\s*/, "").replace(/[‐‑‒–—―−]/g, "-").trim();
+  const q = [t], m = /^(.*?[^\d\s-])\s*(\d+)(?:丁目|-|番)/.exec(t);
+  const town = m ? m[1] : t.replace(/\s*\d[\d\-番地号の]*(\s.*)?$/, "");
+  if(m) q.push(`${m[1]}${m[2]}丁目`);
+  q.push(town);
+  return [...new Set(q.filter(Boolean))];
+}
+async function vmFindLL(addr){
+  const qs = vmQueries(addr);
+  for(let i = 0; i < qs.length; i++){
+    const j = await nomi(`search?limit=1&countrycodes=jp&q=${encodeURIComponent(qs[i])}`);
+    if(Array.isArray(j) && j[0] && isFinite(+j[0].lat) && isFinite(+j[0].lon)) return {lat: +(+j[0].lat).toFixed(6), lng: +(+j[0].lon).toFixed(6), q: qs[i], exact: i === 0};
+  }
+  return null;
+}
+/* 地図で指定した位置の住所を、住所欄が空欄のときだけ入れる(入力済みの住所は変えない) */
+async function vmFillAddr(lat, lng){
+  const name = vmOpen, no = ++vmTapNo, box = $("#vmAddr");
+  const say = (cls, text) => { const s = $("#vmSt"); if(s){ s.className = "status " + cls; s.textContent = text; } };
+  if(!box || box.value.trim()){ say("", ""); return; }
+  const stale = () => no !== vmTapNo || vmOpen !== name || !vmDraft;
+  say("", "住所を取得しています…");
+  try {
+    const t = vmAddrText(await nomi(`reverse?lat=${lat}&lon=${lng}&zoom=18`));
+    if(stale()) return;
+    const now = $("#vmAddr"); if(!now || now.value.trim()){ say("", ""); return; }
+    if(!t){ say("err", "この位置の住所は取得できませんでした。"); return; }
+    now.value = t; vmDraft.addr = t; say("ok", "住所を入れました。違う場合は直してください。");
+  } catch(e){ if(!stale()) say("err", "住所を取得できませんでした。通信状況を確認してください。"); }
 }
 /* 位置を指定する地図。最初の中心は、入力中の位置 → その会場の都道府県 → 日本全体 */
 function vmShowPick(){
@@ -1026,7 +1092,7 @@ function vmShowPick(){
     const cur = vmParseLL($("#vmLL").value), r = vmRows().find(x => x.name === vmOpen), pref = r && [...r.prefs].sort((a, b) => b[1] - a[1]).map(x => x[0])[0], pi = PREFS.indexOf(pref);
     if(cur && cur.lat !== null){ map.setView([cur.lat, cur.lng], 16); put([cur.lat, cur.lng]); }
     else map.setView(pi >= 0 ? PREF_LL[pi] : [36.5, 137.5], pi >= 0 ? 11 : 4);
-    map.on("click", e => { const lat = +e.latlng.lat.toFixed(6), lng = +e.latlng.lng.toFixed(6); put([lat, lng]); const i = $("#vmLL"); i.value = `${lat}, ${lng}`; vmDraft.ll = i.value; });
+    map.on("click", e => { const lat = +e.latlng.lat.toFixed(6), lng = +e.latlng.lng.toFixed(6); put([lat, lng]); const i = $("#vmLL"); i.value = `${lat}, ${lng}`; vmDraft.ll = i.value; vmFillAddr(lat, lng); });
   }).catch(() => { el.innerHTML = `<div class="jp-msg">地図を読み込めませんでした。</div>`; });
 }
 function bindVenueCard(rerender){
@@ -1042,6 +1108,20 @@ function bindVenueCard(rerender){
   if(!$("#vmSave")) return;
   $("#vmAddr").addEventListener("input", e => { vmDraft.addr = e.target.value; });
   $("#vmLL").addEventListener("input", e => { vmDraft.ll = e.target.value; });
+  $("#vmByAddr").onclick = async e => {
+    const b = e.currentTarget, name = vmOpen, addr = $("#vmAddr").value.trim();
+    if(!addr) return msg("err", "住所を入力してください。");
+    b.disabled = true; vmTapNo++; msg("", "住所から位置を探しています…");
+    try {
+      const r = await vmFindLL(addr);
+      if(vmOpen !== name || !vmDraft || !$("#vmLL")) return;
+      if(!r) return msg("err", "この住所の位置は見つかりませんでした。地図で指定してください。");
+      vmDraft.ll = `${r.lat}, ${r.lng}`;
+      keep(name, () => {}); /* 地図を開いているときは、見つかった位置を中心にして作り直す */
+      msg("ok", (r.exact ? "緯度・経度を入れました。" : `番地までは見つからず、「${r.q}」の位置を入れました。`) + "地図で指定を開くと位置を確認できます。");
+    } catch(err){ if(vmOpen === name) msg("err", "位置を取得できませんでした。通信状況を確認してください。"); }
+    finally { b.disabled = false; }
+  };
   $("#vmPickBtn").onclick = () => keep(vmOpen, () => { vmPickOn = !vmPickOn; });
   $("#vmSave").onclick = async () => {
     const name = vmOpen, addr = $("#vmAddr").value.trim(), ll = vmParseLL($("#vmLL").value);
@@ -3329,7 +3409,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.33.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.34.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
