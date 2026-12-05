@@ -355,9 +355,10 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .status{margin-top:10px;font-size:14px;white-space:pre-line;overflow-wrap:anywhere}
 .gxe{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:var(--bg)}
 .gxr{display:flex;gap:8px;align-items:center}
-.gxr input{flex:1;min-width:0;height:44px;padding:0 12px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
-.gxr button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--danger);border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
-.gxr button:disabled{opacity:.4;cursor:default}
+.gxr .cw{flex:1;min-width:0;display:block}
+.gxr input{display:block;width:100%;margin:0;height:44px;padding:0 12px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.gxr .gdel{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--danger);border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
+.gxr .gdel:disabled{opacity:.4;cursor:default}
 .gxp{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;justify-items:center;margin:12px 0 4px}
 .gxsw{width:32px;height:32px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);cursor:pointer;padding:0}
 .gxsw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface) inset}
@@ -369,8 +370,12 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .gxl.one{grid-template-columns:1fr;gap:0;margin-top:4px}
 .gxl.one label{margin-top:0}
 .gxl.one .nb{white-space:nowrap}
-.gxl.one input{width:calc(50% - 4px)}
+.gxl.one .cw{width:calc(50% - 4px)}
 .gxl.one.dis{opacity:.45}
+.gxl .cw{display:block}
+.gxr .cx{top:8px}
+.gxl .cx{top:9px}
+#prange .cx{top:3px}
 .gxl input{display:block;width:100%;height:40px;margin-top:3px;padding:0 10px;font:inherit;font-size:15px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 .gxn{font-size:12px;color:var(--sub);margin-top:8px}
 .gxh{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:0;font:inherit;color:var(--ink);text-align:left;cursor:pointer;min-height:36px}
@@ -724,12 +729,12 @@ function genreCardHtml(){
     return `<div class="gxe"><div class="gxtop">
       <button type="button" class="gxh" data-gi="${i}" aria-expanded="${!!g.open}"><i style="background:var(${PAL[g.color].v})"></i><span class="gxt">${esc(g.name || "(名前を入力)")}</span><span class="gxc">${g.orig ? n + "件" : "新規"}</span><span class="gxa" aria-hidden="true">›</span></button><button type="button" class="gxg" data-gi="${i}" aria-label="ドラッグして並び替え">≡</button></div>
       <div class="gxb"${g.open ? "" : " hidden"}>
-        <div class="gxr"><input class="gname" data-gi="${i}" value="${esc(g.name)}" maxlength="12" placeholder="ジャンル名" aria-label="ジャンル名"><button type="button" class="gdel" data-gi="${i}"${n ? " disabled" : ""}>削除</button></div>
+        <div class="gxr"><span class="cw"><input class="gname" id="gx${i}-name" data-gi="${i}" value="${esc(g.name)}" maxlength="12" placeholder="ジャンル名" aria-label="ジャンル名"><button type="button" class="cx" data-clr="gx${i}-name" aria-label="クリア">×</button></span><button type="button" class="gdel" data-gi="${i}"${n ? " disabled" : ""}>削除</button></div>
         <div class="gxp" role="group" aria-label="色">${PAL.map((c, k) => k === OTHER_COLOR ? "" : `<button type="button" class="gxsw${g.color === k ? " on" : ""}" data-gi="${i}" data-gc="${k}" style="background:var(${c.v})" aria-label="${c.n}" aria-pressed="${g.color === k}"></button>`).join("")}</div>
         <div class="gxk"><span>自動入力しない:</span>${ck("skipArtist", "出演者")}${ck("skipOpen", "開場")}${ck("skipStart", "開演")}</div>
-        <div class="gxl"><label>開場の表示名<input data-gi="${i}" data-gk="openLabel" value="${esc(g.openLabel || "")}" placeholder="開場" maxlength="6"></label><label>開演の表示名<input data-gi="${i}" data-gk="startLabel" value="${esc(g.startLabel || "")}" placeholder="開演" maxlength="6"></label></div>
+        <div class="gxl"><label>開場の表示名<span class="cw"><input id="gx${i}-openLabel" data-gi="${i}" data-gk="openLabel" value="${esc(g.openLabel || "")}" placeholder="開場" maxlength="6"><button type="button" class="cx" data-clr="gx${i}-openLabel" aria-label="クリア">×</button></span></label><label>開演の表示名<span class="cw"><input id="gx${i}-startLabel" data-gi="${i}" data-gk="startLabel" value="${esc(g.startLabel || "")}" placeholder="開演" maxlength="6"><button type="button" class="cx" data-clr="gx${i}-startLabel" aria-label="クリア">×</button></span></label></div>
         <div class="gxk"><label><input type="checkbox" data-gi="${i}" data-gk="noGroup"${g.noGroup ? " checked" : ""}>「イベントごと」の表示でまとめない</label></div>
-        <div class="gxl one${g.noGroup ? " dis" : ""}"><label>まとめたときの数え方<span class="nb">(全○○)</span><input data-gi="${i}" data-gk="groupUnit" value="${esc(g.groupUnit || "")}" placeholder="公演" maxlength="4"${g.noGroup ? " disabled" : ""}></label></div>
+        <div class="gxl one${g.noGroup ? " dis" : ""}"><label>まとめたときの数え方<span class="nb">(全○○)</span><span class="cw"><input id="gx${i}-groupUnit" data-gi="${i}" data-gk="groupUnit" value="${esc(g.groupUnit || "")}" placeholder="公演" maxlength="4"${g.noGroup ? " disabled" : ""}><button type="button" class="cx" data-clr="gx${i}-groupUnit" aria-label="クリア">×</button></span></label></div>
         <div class="gxn">${g.orig ? (n ? `登録 ${n}件(イベントがあるため削除できません)` : "登録なし") : "新規"}</div>
       </div>
     </div>`;
@@ -872,8 +877,8 @@ function aliasCardHtml(){
     <label style="display:flex;align-items:center;gap:8px;margin:10px 0 2px;font-size:15px;color:var(--ink)"><input type="checkbox" id="alOn" style="width:22px;height:22px;flex:none;margin:0"${aliasOn() ? " checked" : ""}><span>紐付けを適用する</span></label>
     <div class="hint" style="margin:0 0 4px">オフにすると、登録は残したまま、一覧の検索・集計・絞り込みのすべてで、旧名と現在の名前を別々に扱います。</div>
     <label for="alKind">種類</label><select id="alKind"><option value="artist">出演者</option><option value="venue">会場</option></select>
-    <label for="alOld">旧名</label><input id="alOld" autocomplete="off">
-    <label for="alNew">現在の名前</label><input id="alNew" autocomplete="off">
+    <label for="alOld">旧名</label><div class="cw"><input id="alOld" placeholder=" " autocomplete="off"><button type="button" class="cx" data-clr="alOld" aria-label="クリア">×</button></div>
+    <label for="alNew">現在の名前</label><div class="cw"><input id="alNew" placeholder=" " autocomplete="off"><button type="button" class="cx" data-clr="alNew" aria-label="クリア">×</button></div>
     <button class="btn" id="alAdd" type="button" style="margin-top:12px">追加</button>
     <div class="status" id="alSt"></div>
     <label>登録済み</label>
@@ -1605,6 +1610,7 @@ function kwFlush(){ let ch = false; KW_FIELDS.forEach(F => { const i = $("#kwi_"
 function kwShowSugg(f, typed){
   const box = $("#kwsug_" + f); if(!box) return;
   const c = kwCands(f, typed);
+  if(c.length) document.querySelectorAll("#fsheet .kwsug").forEach(o => { if(o !== box){ o.innerHTML = ""; o._c = []; } }); /* 候補の一覧は一度に1つだけ(キーボードを閉じても残すため) */
   box.innerHTML = c.length ? `<div class="sugg">${c.map((x, i) => `<button type="button" data-kwc="${i}">${esc(x.name)}</button>`).join("")}</div>` : "";
   box._c = c;
 }
@@ -1629,7 +1635,6 @@ function bindKw(){
     const f = i.dataset.kwi;
     i.addEventListener("input", () => { kwDraft[f] = i.value; kwShowSugg(f, i.value); });
     i.addEventListener("focus", () => kwShowSugg(f, i.value));
-    i.addEventListener("blur", () => setTimeout(() => { const b = $("#kwsug_" + f); if(b && document.activeElement !== i) b.innerHTML = ""; }, 0));
     i.addEventListener("keydown", e => { if(e.key === "Enter" && !e.isComposing && e.keyCode !== 229){ e.preventDefault(); doAdd(f); } });
   });
   document.querySelectorAll("#fsheet .kwsug").forEach(box => {
@@ -1649,7 +1654,7 @@ function filterBar(withBtn){
   const yo = ys.map(y => ({v: y, t: y + "年", s: y})), dto = [{v: RANGE, t: "期間指定"}, {v: DAYS, t: "日付指定"}]; /* 年=登録されている年、日付=範囲指定・日付指定 */
   const cnt = !loaded ? 0 : tab === "list" ? listRows().length : filtered().length;
   const chipRow = (withBtn || chips.length) ? `<div class="chips">${withBtn ? fBtn() : ""}${chips.map(c => `<span class="chip"><span${c.id === "fkw" ? ` class="kwe" role="button" tabindex="0" data-kwe="${esc(c.v)}" aria-label="${esc(c.t)}を入力欄に戻して編集"` : ""}>${esc(c.t)}</span><button type="button" data-chip="${c.id}" data-v="${esc(c.v)}" aria-label="${esc(c.t)}を解除">×</button></span>`).join("")}</div>` : "";
-  return chipRow + `<div class="fsheet" id="fsheet" role="dialog" aria-label="絞り込み"${fOpen ? "" : " hidden"}><div class="fsheet-scrim" id="fsScrim"></div><div class="fsheet-box"><div class="fsheet-hd"><b>絞り込み<span class="fsn">(<span id="fsCnt">${cnt}</span>件)</span></b><button type="button" id="fsClose" aria-label="閉じる">×</button></div><div class="fsheet-body"><div class="fsec fq">${msel("fy", "年", "年で絞り込み", yo, fYear)}</div><div class="fsec fq">${msel("fd", "日付", "日付で絞り込み", dto, fYear, false, true)}</div>${fYear.includes(RANGE) ? `<div class="filters" id="frange"><div class="fcol"><label for="fFrom">開始日</label><input type="text" data-dw readonly inputmode="none" id="fFrom" aria-label="開始日" value="${esc(fFrom)}"></div><div class="fcol"><label for="fTo">終了日</label><input type="text" data-dw readonly inputmode="none" id="fTo" aria-label="終了日" value="${esc(fTo)}"></div></div>` : ""}${daysUI()}<div class="fsec fq">${locCols()}</div>${kwSection(["v", "a"])}<div class="fsec fq">${msel("fpc", "チケット代", "チケット代で絞り込み", PRICE_OPTS, fPrice)}</div>${fPrice.includes(RANGE) ? `<div class="filters" id="prange"><div class="fcol"><label for="pMin">下限(円)</label><input type="text" inputmode="numeric" autocomplete="off" id="pMin" aria-label="チケット代の下限" placeholder="0" value="${esc(fPMin)}"></div><div class="fcol"><label for="pMax">上限(円)</label><input type="text" inputmode="numeric" autocomplete="off" id="pMax" aria-label="チケット代の上限" placeholder="上限なし" value="${esc(fPMax)}"></div></div>` : ""}<div class="fsec fq">${msel("fg", "ジャンル", "ジャンルで絞り込み", GENRES.map(g => ({v: g, t: g})), fGenre)}</div>${kwSection(["t"])}</div><div class="fsheet-ft"><button type="button" class="btn sec" id="fsClear"${chips.length ? "" : " disabled"}>クリア</button><button type="button" class="btn" id="fsDone">完了</button></div></div></div>`;
+  return chipRow + `<div class="fsheet" id="fsheet" role="dialog" aria-label="絞り込み"${fOpen ? "" : " hidden"}><div class="fsheet-scrim" id="fsScrim"></div><div class="fsheet-box"><div class="fsheet-hd"><b>絞り込み<span class="fsn">(<span id="fsCnt">${cnt}</span>件)</span></b><button type="button" id="fsClose" aria-label="閉じる">×</button></div><div class="fsheet-body"><div class="fsec fq">${msel("fy", "年", "年で絞り込み", yo, fYear)}</div><div class="fsec fq">${msel("fd", "日付", "日付で絞り込み", dto, fYear, false, true)}</div>${fYear.includes(RANGE) ? `<div class="filters" id="frange"><div class="fcol"><label for="fFrom">開始日</label><input type="text" data-dw readonly inputmode="none" id="fFrom" aria-label="開始日" value="${esc(fFrom)}"></div><div class="fcol"><label for="fTo">終了日</label><input type="text" data-dw readonly inputmode="none" id="fTo" aria-label="終了日" value="${esc(fTo)}"></div></div>` : ""}${daysUI()}<div class="fsec fq">${locCols()}</div>${kwSection(["v", "a"])}<div class="fsec fq">${msel("fpc", "チケット代", "チケット代で絞り込み", PRICE_OPTS, fPrice)}</div>${fPrice.includes(RANGE) ? `<div class="filters" id="prange"><div class="fcol"><label for="pMin">下限(円)</label><div class="cw"><input type="text" inputmode="numeric" autocomplete="off" id="pMin" aria-label="チケット代の下限" placeholder="0" value="${esc(fPMin)}"><button type="button" class="cx" data-clr="pMin" aria-label="クリア">×</button></div></div><div class="fcol"><label for="pMax">上限(円)</label><div class="cw"><input type="text" inputmode="numeric" autocomplete="off" id="pMax" aria-label="チケット代の上限" placeholder="上限なし" value="${esc(fPMax)}"><button type="button" class="cx" data-clr="pMax" aria-label="クリア">×</button></div></div></div>` : ""}<div class="fsec fq">${msel("fg", "ジャンル", "ジャンルで絞り込み", GENRES.map(g => ({v: g, t: g})), fGenre)}</div>${kwSection(["t"])}</div><div class="fsheet-ft"><button type="button" class="btn sec" id="fsClear"${chips.length ? "" : " disabled"}>クリア</button><button type="button" class="btn" id="fsDone">完了</button></div></div></div>`;
 }
 function msApply(id, vals, changed){
   { const dm = {fg: "genre", fy: "year", fd: "year", far: "area", fpr: "pref"}[id]; if(dm === linkDim) linkDim = ""; }
@@ -1751,7 +1756,7 @@ function slideIn(dir){ const a = $("#app"); a.classList.remove("in-l", "in-r"); 
 /* データ(設定)画面の結果メッセージ。再描画しても残し、別の画面へ移ると消す */
 document.addEventListener("pointerdown", e => { if(e.target.closest && e.target.closest(".cx")) e.preventDefault(); });
 document.addEventListener("mousedown", e => { if(e.target.closest && e.target.closest(".cx")) e.preventDefault(); });
-document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-clr]"); if(!b) return; const i = document.getElementById(b.dataset.clr); if(!i) return; i.value = ""; if(i.dataset.bid || i.dataset.kwi || i.id === "q" || i.id === "siteUrl") i.dispatchEvent(new Event("input", {bubbles: true})); });
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-clr]"); if(!b) return; const i = document.getElementById(b.dataset.clr); if(!i) return; i.value = ""; i.dispatchEvent(new Event("input", {bubbles: true})); });
 let dataMsg = null;
 /* 設定画面で開いている項目(1つだけ。別の画面へ移ると全部閉じる) */
 let setOpen = "";
@@ -2340,11 +2345,32 @@ function renderList(){
     const qb = $("#qsug"), upd = () => qShowSugg(qb, qi.value);
     qi.addEventListener("input", upd);
     qi.addEventListener("focus", upd);
-    qi.addEventListener("blur", () => setTimeout(() => { if(document.activeElement !== qi) qb.innerHTML = ""; }, 0));
+    /* キーボードを閉じても(フォーカスが外れても)候補は残す。閉じるのは、候補を選んだとき・文字を消したとき・検索欄の外を押したとき */
     qb.addEventListener("pointerdown", e => e.preventDefault()); /* 候補を押しても、入力欄のフォーカスは外さない */
     qb.addEventListener("click", e => { const b = e.target.closest("[data-qi]"); if(!b) return; e.preventDefault(); const v = qb._c && qb._c[Number(b.dataset.qi)]; if(v == null) return; qi.value = v; qb.innerHTML = ""; onQuery(v); qi.blur(); });
   }
 }
+/* 候補が出ているときに欄の外を押したら、候補を閉じるだけにする(押した先は反応させない)。スクロールでは閉じない。
+   「欄」は入力欄と丸い×・候補の一覧(絞り込みシートは右の「追加」ボタンも含む)。
+   日付・時刻のホイールより先に処理するため window で受ける。iPhoneは余白の押下で click が出ないことがあるため、画面の入れ物にも空の click を付ける */
+document.querySelectorAll("#scroller,.bar,.tabbar").forEach(el => el.addEventListener("click", () => {}));
+window.addEventListener("click", e => {
+  if(!e.isTrusted) return;
+  const t = e.target, shown = x => x.offsetParent !== null;
+  const close = [];
+  const qb = document.querySelector("#qsug");
+  if(qb && qb.innerHTML && shown(qb) && !t.closest(".qrow .cw")) close.push(() => { qb.innerHTML = ""; });
+  document.querySelectorAll(".sugg").forEach(box => {
+    const i = box._input; if(!i || !shown(box)) return;
+    const field = i.closest(".cw") || i;
+    if(!box.contains(t) && !field.contains(t)) close.push(() => box.remove());
+  });
+  document.querySelectorAll("#fsheet .kwsug").forEach(box => {
+    if(box.innerHTML && shown(box) && !box.closest(".kwsec").querySelector(".kwrow").contains(t) && !box.contains(t)) close.push(() => { box.innerHTML = ""; box._c = []; });
+  });
+  if(!close.length) return;
+  close.forEach(f => f()); e.preventDefault(); e.stopPropagation();
+}, true);
 /* 検索欄は作り直さず、結果の部分だけ更新する(日本語入力を妨げないため) */
 /* 出演者・会場が未入力のイベントを表す印(集計の「未入力」と、一覧の絞り込みで使う) */
 const NONE_KEY = "__none__";
@@ -3001,7 +3027,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.5</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.30.8</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3298,6 +3324,7 @@ function showSugg(input, cands, onPick){
   if(!cands.length) return;
   const box = document.createElement("div");
   box.className = "sugg";
+  box._input = input; /* どの入力欄の候補か(欄の外を押したかの判定に使う) */
   box.innerHTML = cands.map((c, i) => `<button type="button" data-i="${i}">${esc(c.name)}${c.pref ? `<small>${esc(c.pref)}</small>` : ""}</button>`).join("");
   box.addEventListener("pointerdown", e => e.preventDefault());
   box.addEventListener("mousedown", e => e.preventDefault());
@@ -3330,6 +3357,7 @@ function artistRows(list){
 }
 /* ≡ を押したまま上下に動かして並べ替える(指でもマウスでも動く) */
 function dragArtist(ev, grip, isTouch){
+  hideSugg();
   const box = $("#artists"), row = grip.closest(".prow");
   const rows = [...box.querySelectorAll(".prow")], from = rows.indexOf(row);
   let sc = box.parentElement;
@@ -3496,7 +3524,6 @@ function openForm(existing){
     $("#artIn").value = "";
     sa.className = "status ok"; sa.textContent = `${cnt}件を入力欄に追加しました。保存すると反映されます。`;
   };
-  $("#f_venue").addEventListener("blur", () => setTimeout(hideSugg, 200));
   { /* 2つ目以降の会場(名前だけ。都道府県・エリアは1つ目の会場のもの) */
     const box = $("#moreVenues");
     const readMore = () => [...box.querySelectorAll(".mvrow")].map(r => ({venue: r.querySelector(".f_mvenue").value.trim(), pref: ""}));
@@ -3507,11 +3534,9 @@ function openForm(existing){
     $("#addVenue").onclick = () => { const cur = readMore(); cur.push({venue: "", pref: ""}); draw(cur); const ins = box.querySelectorAll(".f_mvenue"); ins[ins.length - 1].focus(); };
     box.addEventListener("click", e => { const b = e.target.closest(".mvx"); if(!b) return; const rows = [...box.querySelectorAll(".mvrow")], i = rows.indexOf(b.closest(".mvrow")), cur = readMore(); cur.splice(i, 1); draw(cur); });
     box.addEventListener("input", e => { const t = e.target; if(!t.classList.contains("f_mvenue")) return; showSugg(t, regCands("venue", t.value).map(c => ({name: c.name, pref: ""})), c => { t.value = c.name; }); });
-    box.addEventListener("focusout", () => setTimeout(hideSugg, 200));
     window.__readMoreVenues = readMore;
   }
   $("#artists").addEventListener("input", e => { const t = e.target; if(!t.classList.contains("f_artist")) return; showSugg(t, regCands("artist", t.value, readArtists().filter((n, i) => n && t !== document.querySelectorAll(".f_artist")[i])), c => { t.value = c.name; }); });
-  $("#artists").addEventListener("focusout", () => setTimeout(hideSugg, 200));
   $("#sortArtist").onclick = async e => {
     const btn = e.currentTarget, sst = $("#stSort"), cur = readArtists().filter(Boolean);
     if(cur.length < 2){ sst.className = "status err"; sst.textContent = "並べ替える出演者が2人以上必要です。"; return; }
@@ -3928,7 +3953,6 @@ function renderBatch(){
       showSugg(t, regCands("artist", v.slice(i + 1), splitBulkNames(head)), c => { t.value = head + c.name; fire(t, "input"); });
     }
   });
-  list.addEventListener("focusout", e => { if(e.target.dataset && (e.target.dataset.k === "venue" || e.target.dataset.k === "artist" || e.target.dataset.k === "tags")) hideSugg(); });
   list.addEventListener("input", onEdit);
   list.addEventListener("change", onEdit);
   $("#bRun").onclick = () => { if(bRunning){ bCtl && bCtl.abort(); } else bRunAll(); };
