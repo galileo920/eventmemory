@@ -1109,14 +1109,17 @@ function vmShowPick(){
 }
 function bindVenueCard(rerender){
   /* 開閉や保存で作り直しても、押した行が画面の同じ位置に残るようにする */
-  const keep = (name, fn) => { const find = () => [...document.querySelectorAll("#app .vmrow")].find(x => x.dataset.vm === name); const a = find(), top = a ? a.getBoundingClientRect().top : null; fn(); rerender(); const b = find(); if(b && top !== null) SC.scrollBy(0, b.getBoundingClientRect().top - top); };
+  const keep = (name, fn) => { const find = () => [...document.querySelectorAll("#app .vmrow")].find(x => x.dataset.vm === name); const a = find(), top = a ? a.getBoundingClientRect().top : null; fn(); rerender(); queueMicrotask(() => { const b = find(); if(b && top !== null) SC.scrollBy(0, b.getBoundingClientRect().top - top); }); }; /* 画面名(設定)は描画の直後に足されるので、足されたあとに位置を合わせる */
   const msg = (cls, text) => { const s = $("#vmSt"); if(s){ s.className = "status " + cls; s.textContent = text; } };
   $("#vmNone").onchange = e => { vmOnlyNone = e.target.checked; vmOpen = ""; vmDraft = null; vmPickOn = false; rerender(); };
-  document.querySelectorAll("#app .vmrow").forEach(b => b.onclick = () => keep(b.dataset.vm, () => {
-    const name = b.dataset.vm; vmPickOn = false;
+  document.querySelectorAll("#app .vmrow").forEach(b => b.onclick = () => { const name = b.dataset.vm; keep(name, () => {
+    vmPickOn = false;
     if(vmOpen === name){ vmOpen = ""; vmDraft = null; return; }
     const i = venueInfo(name); vmOpen = name; vmDraft = {addr: i ? i.addr : "", ll: i && i.lat !== null ? `${i.lat}, ${i.lng}` : ""};
-  }));
+  });
+    /* 開いたときは、押した会場名を画面のいちばん上へ移す(閉じたときは位置を変えない) */
+    if(vmOpen === name) queueMicrotask(() => { const r = [...document.querySelectorAll("#app .vmrow")].find(x => x.dataset.vm === name); if(r) SC.scrollBy(0, r.getBoundingClientRect().top - SC.getBoundingClientRect().top - 8); });
+  });
   if(!$("#vmSave")) return;
   $("#vmAddr").addEventListener("input", e => { vmDraft.addr = e.target.value; });
   $("#vmLL").addEventListener("input", e => { vmDraft.ll = e.target.value; });
@@ -3440,7 +3443,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.35.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.35.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
