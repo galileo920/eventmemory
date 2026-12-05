@@ -1438,7 +1438,7 @@ async function searchArtists(q){
   if(!r.ok || !j){
     const c = j && j.code;
     if(c === "bad_passphrase") throw Object.assign(new Error(c), {code: c});
-    const msg = c === "gemini_rate_limited" ? "Geminiの利用回数の上限に達しました。少し待ってからお試しください。" : ((j && j.error) || `検索に失敗しました(${r.status})。`);
+    const msg = c === "missing_passphrase" ? "検索サーバーにパスワードが登録されていません。" : c === "gemini_rate_limited" ? "Geminiの利用回数の上限に達しました。少し待ってからお試しください。" : ((j && j.error) || `検索に失敗しました(${r.status})。`);
     const detail = j && j.detail ? `(${String(j.detail).replace(/\s+/g, " ").slice(0, 200)})` : "";
     throw Object.assign(new Error(msg + detail), {code: "search"});
   }
@@ -3043,13 +3043,13 @@ function renderSettings(){
     ${aliasCardHtml()}
     <div class="card">
       <h2>Gemini API</h2>
-      <label>APIキー</label>
-      <input id="key" type="password" autocomplete="off" value="${esc(s.apiKey || "")}">
       <label>モデル</label>
       <input id="model" value="${esc(s.model || DEFAULT_MODEL)}">
-      <label>出演者検索の合言葉</label>
+      <label>APIキー</label>
+      <input id="key" type="password" autocomplete="off" value="${esc(s.apiKey || "")}">
+      <label>出演者検索パスワード</label>
       <input id="skey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.searchKey || "")}">
-      <div class="hint">キーと合言葉はこの端末のブラウザ内にだけ保存されます。キーは画像の読み取り時にGoogle Gemini APIへ直接送信され、合言葉は出演者の検索時に検索サーバーへ送信されます。</div>
+      <div class="hint">キーとパスワードはこの端末のブラウザ内にだけ保存されます。キーは画像の読み取り時にGoogle Gemini APIへ直接送信され、パスワードは出演者の検索時に検索サーバーへ送信されます。</div>
       <div class="status" id="setSt"></div>
       <div class="bend"><a class="btn sec" id="keyLink" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="text-decoration:none">APIキーを確認</a><button class="btn" id="saveSet">保存</button></div>
     </div>
@@ -3070,7 +3070,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.31.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.31.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3095,7 +3095,7 @@ function renderSettings(){
   $("#saveSet").onclick = () => {
     if(setLocked){ lockSet(false); $("#key").focus(); $("#setSt").textContent = ""; return; }
     const key = $("#key").value.trim(), skey = $("#skey").value.trim();
-    if(/[^\x20-\x7e]/.test(skey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "合言葉は半角の英数字・記号で入力してください。"; return; }
+    if(/[^\x20-\x7e]/.test(skey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "パスワードは半角の英数字・記号で入力してください。"; return; }
     setSet({apiKey: key, model: $("#model").value.trim() || DEFAULT_MODEL, searchKey: skey});
     $("#model").value = $("#model").value.trim() || DEFAULT_MODEL;
     const st = $("#setSt");
@@ -3520,7 +3520,7 @@ function openForm(existing){
       <div id="artFetch">${getSet().searchKey ? `
         <button type="button" class="btn sec" id="artSearch">検索して候補を出す</button>
         <div class="status" id="stSearch"></div>
-        <div id="artRes"></div>` : `<div class="hint">出演者を検索するには、設定タブで出演者検索の合言葉を入力してください。</div>`}</div>
+        <div id="artRes"></div>` : `<div class="hint">出演者を検索するには、設定タブで出演者検索パスワードを入力してください。</div>`}</div>
       <div class="lh"><label>席種・券種</label></div><div class="cw"><input id="f_seatType" placeholder=" " value="${v("seatType")}"><button type="button" class="cx" data-clr="f_seatType" aria-label="クリア">×</button></div>
       <div class="lh"><label>座席・整理番号</label></div><div class="cw"><input id="f_seat" placeholder=" " value="${v("seat")}"><button type="button" class="cx" data-clr="f_seat" aria-label="クリア">×</button></div>
       <div class="lh"><label>チケット代</label></div><div class="cw"><input id="f_price" placeholder=" " type="number" inputmode="numeric" value="${v("price")}"><button type="button" class="cx" data-clr="f_price" aria-label="クリア">×</button></div>
@@ -3606,7 +3606,7 @@ function openForm(existing){
   /* ===== 出演者の取得(Gemini) ===== */
   const fetchErr = e => {
     const c = e && e.code;
-    if(c === "bad_passphrase") return "合言葉が違います。設定タブで確認してください。";
+    if(c === "bad_passphrase") return "出演者検索パスワードが違います。設定タブで確認してください。";
     if(c === "network") return `検索サーバーに接続できませんでした。通信状態と、${SEARCH_APP} で開いているかを確認してください。`;
     if(c === "search") return e.message;
     return c === "bad_key" || c === "no_key" ? "APIキーが正しくありません。設定タブで確認してください。"
