@@ -292,9 +292,13 @@ button.line{width:100%;text-align:left;cursor:pointer}
 /* 地図表示(一覧の地図はGoogleマップ。丸のスタイル) */
 .jp-map{position:relative;z-index:0;isolation:isolate;height:min(380px,56vh);min-height:260px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;font:inherit}
 .jp-msg{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;text-align:center;font-size:12px;color:var(--sub)}
-.jp-pin b{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;border:2px solid var(--surface);background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.jp-pin{--pc:#000}
+.jp-pin b{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;border:2px solid #fff;background:var(--pc);color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 0 2px rgba(0,0,0,.55);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.jp-pin.ico .lic{display:block;width:100%;height:100%;fill:var(--pc);stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.jp-pin.ico .lic circle{fill:#fff;stroke:none}.jp-pin.ico.num .lic circle{display:none}
+.jp-pin.ico b{position:absolute;left:50%;top:23%;transform:translateX(-50%);width:auto;height:auto;border:0;border-radius:0;background:none;box-shadow:none;font-size:11px;line-height:1}
+.jp-pin.on{transform:scale(1.25);transform-origin:50% 100%}.jp-pin.on b{box-shadow:0 0 0 3px rgba(0,0,0,.55),0 1px 4px rgba(0,0,0,.35)}.jp-pin.ico.on b{box-shadow:none}
 .mapmode{display:flex;gap:8px;margin:0 0 8px}.mapmode button{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}.mapmode button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.jp-pin.on b{background:var(--g-music);color:#fff}
 .jp-pin.many b{width:40px;height:40px}
 .cal-day{margin:14px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
 .stub.old{border-width:2px;border-color:color-mix(in srgb,var(--g) 38%,var(--surface))}
@@ -2975,14 +2979,14 @@ function fillCal(rows){
    地図はGoogleマップ(Maps JavaScript API。キーは設定画面に入力する)。読み込みは地図を初めて開いたときの1回だけで、同じ地図を使い回す */
 const PREF_LL = [[43.06,141.35],[40.82,140.74],[39.70,141.15],[38.27,140.87],[39.72,140.10],[38.24,140.36],[37.75,140.47],[36.34,140.45],[36.57,139.88],[36.39,139.06],[35.86,139.65],[35.61,140.12],[35.69,139.69],[35.45,139.64],[37.90,139.02],[36.70,137.21],[36.59,136.63],[36.07,136.22],[35.66,138.57],[36.65,138.18],[35.39,136.72],[34.98,138.38],[35.18,136.91],[34.73,136.51],[35.00,135.87],[35.02,135.76],[34.69,135.52],[34.69,135.18],[34.69,135.83],[34.23,135.17],[35.50,134.24],[35.47,133.05],[34.66,133.93],[34.40,132.46],[34.19,131.47],[34.07,134.56],[34.34,134.04],[33.84,132.77],[33.56,133.53],[33.61,130.42],[33.25,130.30],[32.74,129.87],[32.79,130.74],[33.24,131.61],[31.91,131.42],[31.56,130.56],[26.21,127.68]];
 const JP_BOUNDS = [[30.8,129.0],[45.6,146.0]]; /* 最初に収める範囲(沖縄は丸がある場合に含める) */
-let mapSel = "", mapEl = null, jpMap = null, mapMarks = [], mapCounts = new Map(), mapRowsNow = [], mapShown = 80, mapSig = "", gmP = null, mapMode = "pref", mapVCounts = new Map();
+let mapSel = "", mapEl = null, jpMap = null, mapMarks = [], mapCounts = new Map(), mapRowsNow = [], mapShown = 80, mapSig = "", gmP = null, mapMode = "pref", mapVCounts = new Map(), mapGens = new Map();
 const mapFetch = {busy: false, last: 0, failed: new Set(), msg: ""};
 const venueKeysOf = l => [...new Set(venuesOf(l).map(v => vmKey(wfix(v.venue))).filter(Boolean))];
 /* 会場の位置。Googleから取得した30日以内の値を優先し、なければ会場マスタに手入力した値を使う */
 const venuePos = key => { const g = gpCache[key]; if(gpFresh(g)) return [g.lat, g.lng]; const i = venueInfo(key); return i && i.lat !== null ? [i.lat, i.lng] : null; };
 function mapItems(){
-  if(mapMode !== "venue") return PREFS.map((p, i) => ({key: p, n: mapCounts.get(p) || 0, ll: PREF_LL[i]})).filter(x => x.n);
-  const out = []; mapVCounts.forEach((n, k) => { const ll = venuePos(k); if(ll) out.push({key: k, n, ll}); }); return out;
+  if(mapMode !== "venue") return PREFS.map((p, i) => ({key: p, n: mapCounts.get(p) || 0, ll: PREF_LL[i], gs: mapGens.get(p)})).filter(x => x.n);
+  const out = []; mapVCounts.forEach((n, k) => { const ll = venuePos(k); if(ll) out.push({key: k, n, ll, gs: mapGens.get(k)}); }); return out;
 }
 const loadGMaps = () => gmP || (gmP = new Promise((ok, ng) => {
   const key = String(getSet().mapsKey || "").trim();
@@ -3005,12 +3009,12 @@ function pinClass(){
     constructor(o){ super(); this.o = o; this.el = null; }
     onAdd(){
       const o = this.o, el = document.createElement("div");
-      el.className = o.cls; el.style.cssText = `position:absolute;width:${o.d}px;height:${o.d}px;cursor:pointer;z-index:${o.z}`;
-      el.innerHTML = `<b>${o.n}</b>`; el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
+      el.className = o.cls; el.style.cssText = `position:absolute;width:${o.d}px;height:${o.d}px;cursor:pointer;z-index:${o.z};--pc:${o.color}`;
+      el.innerHTML = (o.icon ? LIC_V : "") + (o.n > 1 ? `<b>${o.n}</b>` : o.icon ? "" : "<b></b>"); /* 1件のときは数字を出さない */ el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
       el.onclick = ev => { ev.stopPropagation(); o.click(); };
       this.el = el; this.getPanes().overlayMouseTarget.appendChild(el);
     }
-    draw(){ const p = this.getProjection(), pt = p && p.fromLatLngToDivPixel(new google.maps.LatLng(this.o.ll[0], this.o.ll[1])); if(pt && this.el){ this.el.style.left = (pt.x - this.o.d / 2) + "px"; this.el.style.top = (pt.y - this.o.d / 2) + "px"; } }
+    draw(){ const p = this.getProjection(), pt = p && p.fromLatLngToDivPixel(new google.maps.LatLng(this.o.ll[0], this.o.ll[1])); if(pt && this.el){ this.el.style.left = (pt.x - this.o.d / 2) + "px"; this.el.style.top = (pt.y - (this.o.icon ? this.o.d : this.o.d / 2)) + "px"; } }
     onRemove(){ if(this.el){ this.el.remove(); this.el = null; } }
   };
   return PinCls;
@@ -3019,7 +3023,7 @@ function pinClass(){
 function clusterMarks(){
   const z = jpMap.getZoom(), size = g => g.prefs.length > 1 ? 40 : 32;
   const gs = [];
-  mapItems().forEach(it => { const pt = mProj(it.ll, z); gs.push({x: pt.x, y: pt.y, n: it.n, prefs: [it.key], lls: [it.ll]}); });
+  mapItems().forEach(it => { const pt = mProj(it.ll, z); gs.push({x: pt.x, y: pt.y, n: it.n, prefs: [it.key], lls: [it.ll], gens: new Set(it.gs || [])}); });
   for(;;){
     let a = -1, b = -1, best = 0;
     for(let i = 0; i < gs.length; i++) for(let j = i + 1; j < gs.length; j++){
@@ -3028,7 +3032,7 @@ function clusterMarks(){
     }
     if(a < 0) return gs;
     const g = gs[a], h = gs[b], n = g.n + h.n; /* いちばん重なっている2つから順にまとめる。位置は件数の多いほうに寄せる */
-    gs[a] = {x: (g.x * g.n + h.x * h.n) / n, y: (g.y * g.n + h.y * h.n) / n, n, prefs: g.prefs.concat(h.prefs), lls: g.lls.concat(h.lls)};
+    gs[a] = {x: (g.x * g.n + h.x * h.n) / n, y: (g.y * g.n + h.y * h.n) / n, n, prefs: g.prefs.concat(h.prefs), lls: g.lls.concat(h.lls), gens: new Set([...g.gens, ...h.gens])};
     gs.splice(b, 1);
   }
 }
@@ -3062,8 +3066,9 @@ function drawMarks(){
     mapSel = ""; queueMicrotask(() => { if(mapEl.isConnected) fillMap(mapRowsNow); });
   }
   groups.forEach(g => {
-    const many = g.prefs.length > 1, d = many ? 40 : 32, on = g.prefs.includes(mapSel), label = `${g.prefs.join("・")} ${g.n}件`;
-    const m = new (pinClass())({ll: many ? mUnproj(g.x, g.y, z) : g.lls[0], n: g.n, d, title: label, z: on ? 1000 : 1, cls: "jp-pin" + (many ? " many" : "") + (on ? " on" : ""), click: () => {
+    const many = g.prefs.length > 1, icon = mapMode === "venue" && !many, d = icon ? 36 : many ? 40 : 32, on = g.prefs.includes(mapSel), label = `${g.prefs.join("・")} ${g.n}件`;
+    const color = g.gens.size === 1 ? gColor([...g.gens][0]) : "#000"; /* ジャンルが1つならそのジャンルの色、複数が重なるときは黒 */
+    const m = new (pinClass())({ll: many ? mUnproj(g.x, g.y, z) : g.lls[0], n: g.n, d, title: label, z: on ? 1000 : 1, color, icon, cls: "jp-pin" + (icon ? " ico" + (g.n > 1 ? " num" : "") : "") + (many ? " many" : "") + (on ? " on" : ""), click: () => {
       if(many){ /* まとめた丸は、その場所を拡大して分ける */
         const b = new google.maps.LatLngBounds(); g.lls.forEach(x => b.extend({lat: x[0], lng: x[1]}));
         jpMap.fitBounds(b, 40); google.maps.event.addListenerOnce(jpMap, "idle", () => { if(jpMap.getZoom() > 10) jpMap.setZoom(10); });
@@ -3104,9 +3109,10 @@ function fillMap(rows){
   const counts = new Map(); let noPref = 0;
   rows.forEach(l => { const p = normPref(l.pref); if(p) counts.set(p, (counts.get(p) || 0) + 1); else noPref++; });
   /* スワイプで見せる隣の画面の下準備では、地図の本体と選択の状態に触らない */
-  const vcounts = new Map(); rows.forEach(l => venueKeysOf(l).forEach(k => vcounts.set(k, (vcounts.get(k) || 0) + 1)));
+  const vcounts = new Map(), pgen = new Map(), vgen = new Map(), addG = (m, k, g) => { if(!m.has(k)) m.set(k, new Set()); m.get(k).add(g); };
+  rows.forEach(l => { const g = genreOf(l); venueKeysOf(l).forEach(k => { vcounts.set(k, (vcounts.get(k) || 0) + 1); addG(vgen, k, g); }); const p = normPref(l.pref); if(p) addG(pgen, p, g); });
   const vmode = mapMode === "venue", sel = (vmode ? vcounts : counts).has(mapSel) ? mapSel : "";
-  if(!GH.busy){ mapSel = sel; mapCounts = counts; mapVCounts = vcounts; mapRowsNow = rows; }
+  if(!GH.busy){ mapSel = sel; mapCounts = counts; mapVCounts = vcounts; mapGens = vmode ? vgen : pgen; mapRowsNow = rows; }
   const evs = sel ? rows.filter(l => vmode ? venueKeysOf(l).includes(sel) : normPref(l.pref) === sel) : rows;
   const sig = [mapMode, sel, sortAsc, evs.length, evs.length ? evs[0].id : ""].join("|");
   if(!GH.busy && sig !== mapSig){ mapSig = sig; mapShown = 80; }
@@ -3445,10 +3451,10 @@ function renderSettings(){
       <input id="model" value="${esc(s.model || DEFAULT_MODEL)}">
       <label>GeminiのAPIキー</label>
       <input id="key" type="password" autocomplete="off" value="${esc(s.apiKey || "")}">
-      <label>検索パスワード</label>
-      <input id="skey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.searchKey || "")}">
       <label>GoogleマップのAPIキー</label>
       <input id="mkey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.mapsKey || "")}">
+      <label>検索パスワード</label>
+      <input id="skey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.searchKey || "")}">
       <div class="hint">APIキーとパスワードはこの端末のブラウザ内にだけ保存されます。GeminiのAPIキーは画像の読み取り時にGoogle Gemini APIへ直接送信され、検索サーバーにも渡されます。パスワードは検索サーバー・地図サーバーへ送信されます。GoogleマップのAPIキーは、地図を開いたときにGoogleマップの読み込みに使われます(変えたあとは、アプリを開き直してください)。</div>
       <div class="status" id="setSt"></div>
       <div class="bend"><a class="btn sec" id="keyLink" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="text-decoration:none">APIキーを確認</a><button class="btn" id="saveSet">保存</button></div>
@@ -3470,7 +3476,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.39.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.40.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
