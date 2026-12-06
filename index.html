@@ -3001,20 +3001,52 @@ function fillCal(rows){
 }
 /* ---------- 地図表示(一覧の表示切り替えの1つ) ---------- */
 /* 都道府県ごとのイベント数を、県庁所在地のあたりに丸で出す。丸を押すと、その都道府県のイベントを下に全件並べる(もう一度押すと外す)。
-   地図はLeaflet、背景はOpenStreetMap(出典を右下に表示する) */
+   地図はGoogleマップ(Maps JavaScript API。キーは設定画面に入力する)。読み込みは地図を初めて開いたときの1回だけで、同じ地図を使い回す */
 const PREF_LL = [[43.06,141.35],[40.82,140.74],[39.70,141.15],[38.27,140.87],[39.72,140.10],[38.24,140.36],[37.75,140.47],[36.34,140.45],[36.57,139.88],[36.39,139.06],[35.86,139.65],[35.61,140.12],[35.69,139.69],[35.45,139.64],[37.90,139.02],[36.70,137.21],[36.59,136.63],[36.07,136.22],[35.66,138.57],[36.65,138.18],[35.39,136.72],[34.98,138.38],[35.18,136.91],[34.73,136.51],[35.00,135.87],[35.02,135.76],[34.69,135.52],[34.69,135.18],[34.69,135.83],[34.23,135.17],[35.50,134.24],[35.47,133.05],[34.66,133.93],[34.40,132.46],[34.19,131.47],[34.07,134.56],[34.34,134.04],[33.84,132.77],[33.56,133.53],[33.61,130.42],[33.25,130.30],[32.74,129.87],[32.79,130.74],[33.24,131.61],[31.91,131.42],[31.56,130.56],[26.21,127.68]];
 const JP_BOUNDS = [[30.8,129.0],[45.6,146.0]]; /* 最初に収める範囲(沖縄は丸がある場合に含める) */
 const LEAFLET_JS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js";
-let mapSel = "", mapEl = null, jpMap = null, mapLayer = null, mapCounts = new Map(), mapRowsNow = [], leafletP = null, mapShown = 80, mapSig = "";
+let mapSel = "", mapEl = null, jpMap = null, mapMarks = [], mapCounts = new Map(), mapRowsNow = [], leafletP = null, mapShown = 80, mapSig = "", gmP = null;
+/* 設定画面の位置指定の地図は、まだLeafletを使う(手順4でGoogleマップの表示に置き換える) */
 const loadLeaflet = () => window.L ? Promise.resolve() : (leafletP || (leafletP = new Promise((ok, ng) => {
   const s = document.createElement("script"); s.src = LEAFLET_JS;
   s.onload = () => window.L ? ok() : ng(); s.onerror = ng; document.head.appendChild(s);
 }).catch(e => { leafletP = null; throw e; })));
+const loadGMaps = () => gmP || (gmP = new Promise((ok, ng) => {
+  const key = String(getSet().mapsKey || "").trim();
+  if(!/^[\x21-\x7e]{20,100}$/.test(key)) return ng(Object.assign(new Error("nokey"), {code: "nokey"}));
+  window.gm_authFailure = () => { if(mapEl) mapEl.insertAdjacentHTML("beforeend", `<div class="jp-msg" style="position:absolute;inset:auto 0 0 0;height:auto;background:var(--surface)">キーが使えません。設定のGoogleマップのキーと、Google Cloudでの使用許可(URLの制限)を確認してください。</div>`); };
+  window.__gmReady = () => google.maps.importLibrary("maps").then(ok, ng);
+  const sc = document.createElement("script"); sc.async = true; sc.onerror = () => ng(new Error("load"));
+  sc.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(key) + "&v=quarterly&loading=async&language=ja&region=JP&callback=__gmReady";
+  document.head.appendChild(sc);
+  setTimeout(() => ng(new Error("timeout")), 15000);
+}).catch(e => { gmP = null; throw e; }));
+/* 緯度・経度と、ある拡大率での画面上の位置(ピクセル)の変換(Googleマップと同じメルカトル図法) */
+const mProj = (ll, z) => { const w = 256 * 2 ** z, f = Math.sin(ll[0] * Math.PI / 180); return {x: (ll[1] + 180) / 360 * w, y: (0.5 - Math.log((1 + f) / (1 - f)) / (4 * Math.PI)) * w}; };
+const mUnproj = (x, y, z) => { const w = 256 * 2 ** z, n = Math.PI - 2 * Math.PI * y / w; return [180 / Math.PI * Math.atan(Math.sinh(n)), x / w * 360 - 180]; };
+/* 丸(HTMLの要素)を地図に載せる部品 */
+let PinCls = null;
+function pinClass(){
+  if(PinCls) return PinCls;
+  PinCls = class extends google.maps.OverlayView {
+    constructor(o){ super(); this.o = o; this.el = null; }
+    onAdd(){
+      const o = this.o, el = document.createElement("div");
+      el.className = o.cls; el.style.cssText = `position:absolute;width:${o.d}px;height:${o.d}px;cursor:pointer;z-index:${o.z}`;
+      el.innerHTML = `<b>${o.n}</b>`; el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
+      el.onclick = ev => { ev.stopPropagation(); o.click(); };
+      this.el = el; this.getPanes().overlayMouseTarget.appendChild(el);
+    }
+    draw(){ const p = this.getProjection(), pt = p && p.fromLatLngToDivPixel(new google.maps.LatLng(this.o.ll[0], this.o.ll[1])); if(pt && this.el){ this.el.style.left = (pt.x - this.o.d / 2) + "px"; this.el.style.top = (pt.y - this.o.d / 2) + "px"; } }
+    onRemove(){ if(this.el){ this.el.remove(); this.el = null; } }
+  };
+  return PinCls;
+}
 /* 画面上で丸が重なる近さのものは、1つにまとめる(数字は合計)。重なりがなくなるまで繰り返す。拡大・縮小のたびに作り直す */
 function clusterMarks(){
   const z = jpMap.getZoom(), size = g => g.prefs.length > 1 ? 40 : 32;
   const gs = [];
-  PREFS.forEach((p, i) => { const n = mapCounts.get(p); if(!n) return; const pt = jpMap.project(PREF_LL[i], z); gs.push({x: pt.x, y: pt.y, n, prefs: [p], lls: [PREF_LL[i]]}); });
+  PREFS.forEach((p, i) => { const n = mapCounts.get(p); if(!n) return; const pt = mProj(PREF_LL[i], z); gs.push({x: pt.x, y: pt.y, n, prefs: [p], lls: [PREF_LL[i]]}); });
   for(;;){
     let a = -1, b = -1, best = 0;
     for(let i = 0; i < gs.length; i++) for(let j = i + 1; j < gs.length; j++){
@@ -3029,38 +3061,40 @@ function clusterMarks(){
 }
 function drawMarks(){
   if(!jpMap) return;
-  mapLayer.clearLayers();
-  const groups = clusterMarks();
+  mapMarks.forEach(m => m.setMap(null)); mapMarks = [];
+  const groups = clusterMarks(), z = jpMap.getZoom();
   if(mapSel && groups.some(g => g.prefs.length > 1 && g.prefs.includes(mapSel))){ /* 選んでいる県がほかとまとまったら、選択を外して一覧を全件に戻す */
     mapSel = ""; queueMicrotask(() => { if(mapEl.isConnected) fillMap(mapRowsNow); });
   }
   groups.forEach(g => {
     const many = g.prefs.length > 1, d = many ? 40 : 32, on = g.prefs.includes(mapSel), label = `${g.prefs.join("・")} ${g.n}件`;
-    const icon = L.divIcon({className: "jp-pin" + (many ? " many" : "") + (on ? " on" : ""), iconSize: [d, d], iconAnchor: [d / 2, d / 2], html: `<b>${g.n}</b>`});
-    const ll = many ? jpMap.unproject([g.x, g.y], jpMap.getZoom()) : g.lls[0];
-    L.marker(ll, {icon, title: label, alt: label, zIndexOffset: on ? 1000 : 0, riseOnHover: true}).on("click", () => {
-      if(many){ jpMap.fitBounds(g.lls, {padding: [40, 40], maxZoom: 10}); return; } /* まとめた丸は、その場所を拡大して分ける */
+    const m = new (pinClass())({ll: many ? mUnproj(g.x, g.y, z) : g.lls[0], n: g.n, d, title: label, z: on ? 1000 : 1, cls: "jp-pin" + (many ? " many" : "") + (on ? " on" : ""), click: () => {
+      if(many){ /* まとめた丸は、その場所を拡大して分ける */
+        const b = new google.maps.LatLngBounds(); g.lls.forEach(x => b.extend({lat: x[0], lng: x[1]}));
+        jpMap.fitBounds(b, 40); google.maps.event.addListenerOnce(jpMap, "idle", () => { if(jpMap.getZoom() > 10) jpMap.setZoom(10); });
+        return;
+      }
       const p = g.prefs[0]; mapSel = mapSel === p ? "" : p; fillMap(mapRowsNow);
-    }).addTo(mapLayer);
+    }});
+    m.setMap(jpMap); mapMarks.push(m);
   });
 }
 function showMap(slot){
   if(!mapEl){ mapEl = document.createElement("div"); mapEl.className = "jp-map"; mapEl.setAttribute("aria-label", "都道府県ごとのイベント数の地図"); }
-  slot.replaceWith(mapEl); /* 地図は作り直さず、同じものを置き直す(拡大した位置を保つ) */
-  if(jpMap){ jpMap.invalidateSize(); drawMarks(); return; }
+  slot.replaceWith(mapEl); /* 地図は作り直さず、同じものを置き直す(拡大した位置を保つ。地図の読み込み回数も増やさない) */
+  if(jpMap){ google.maps.event.trigger(jpMap, "resize"); drawMarks(); return; }
   mapEl.innerHTML = `<div class="jp-msg">地図を読み込み中…</div>`;
-  loadLeaflet().then(() => {
+  loadGMaps().then(() => {
     if(jpMap || !mapEl.isConnected) return;
     mapEl.innerHTML = "";
-    jpMap = L.map(mapEl, {zoomSnap: 0.25, minZoom: 3, maxZoom: 18, maxBounds: [[18,115],[52,156]], maxBoundsViscosity: 0.8});
-    const b = L.latLngBounds(JP_BOUNDS); if(mapCounts.get("沖縄県")) b.extend(PREF_LL[46]);
-    jpMap.fitBounds(b, {padding: [18, 18]});
-    jpMap.attributionControl.setPrefix(false);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(jpMap);
-    mapLayer = L.layerGroup().addTo(jpMap);
-    jpMap.on("zoomend", drawMarks);
+    jpMap = new google.maps.Map(mapEl, {center: {lat: 37, lng: 137.5}, zoom: 4, minZoom: 3, maxZoom: 18, gestureHandling: "greedy", disableDefaultUI: true, zoomControl: true, clickableIcons: false, keyboardShortcuts: false, restriction: {latLngBounds: {north: 52, south: 18, west: 115, east: 156}, strictBounds: false}});
+    const b = new google.maps.LatLngBounds({lat: JP_BOUNDS[0][0], lng: JP_BOUNDS[0][1]}, {lat: JP_BOUNDS[1][0], lng: JP_BOUNDS[1][1]});
+    if(mapCounts.get("沖縄県")) b.extend({lat: PREF_LL[46][0], lng: PREF_LL[46][1]});
+    jpMap.fitBounds(b, 18);
+    jpMap.addListener("zoom_changed", drawMarks);
+    google.maps.event.addListenerOnce(jpMap, "idle", drawMarks);
     drawMarks();
-  }).catch(() => { mapEl.innerHTML = `<div class="jp-msg">地図を読み込めませんでした。通信できる状態で、表示を切り替え直してください。</div>`; });
+  }).catch(e => { mapEl.innerHTML = `<div class="jp-msg">${e && e.code === "nokey" ? "設定の「Googleマップのキー」を入力すると、地図が表示されます。" : "地図を読み込めませんでした。通信できる状態で、表示を切り替え直してください。"}</div>`; });
 }
 function fillMap(rows){
   const box = $("#listBody"); if(!box) return;
@@ -3414,7 +3448,9 @@ function renderSettings(){
       <input id="key" type="password" autocomplete="off" value="${esc(s.apiKey || "")}">
       <label>出演者検索パスワード</label>
       <input id="skey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.searchKey || "")}">
-      <div class="hint">キーとパスワードはこの端末のブラウザ内にだけ保存されます。キーは画像の読み取り時にGoogle Gemini APIへ直接送信され、パスワードは出演者の検索時に検索サーバーへ送信されます。</div>
+      <label>Googleマップのキー(Maps JavaScript API)</label>
+      <input id="mkey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.mapsKey || "")}">
+      <div class="hint">キーとパスワードはこの端末のブラウザ内にだけ保存されます。Geminiのキーは画像の読み取り時にGoogle Gemini APIへ直接送信され、検索サーバーにも渡されます。パスワードは検索サーバー・地図サーバーへ送信されます。Googleマップのキーは、地図を開いたときにGoogleマップの読み込みに使われます(変えたあとは、アプリを開き直してください)。</div>
       <div class="status" id="setSt"></div>
       <div class="bend"><a class="btn sec" id="keyLink" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="text-decoration:none">APIキーを確認</a><button class="btn" id="saveSet">保存</button></div>
     </div>
@@ -3435,7 +3471,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.36.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.37.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3454,17 +3490,18 @@ function renderSettings(){
     document.querySelectorAll("#app [data-li]").forEach(x => x.classList.toggle("on", x === b));
   });
   /* 保存したあとは入力欄をロックし、「編集」を押したときだけ変更できる */
-  let setLocked = !!(s.apiKey || s.searchKey);
-  const lockSet = on => { setLocked = on; $("#key").disabled = on; $("#model").disabled = on; $("#skey").disabled = on; $("#saveSet").textContent = on ? "編集" : "保存"; };
+  let setLocked = !!(s.apiKey || s.searchKey || s.mapsKey);
+  const lockSet = on => { setLocked = on; $("#key").disabled = on; $("#model").disabled = on; $("#skey").disabled = on; $("#mkey").disabled = on; $("#saveSet").textContent = on ? "編集" : "保存"; };
   lockSet(setLocked);
   $("#saveSet").onclick = () => {
     if(setLocked){ lockSet(false); $("#key").focus(); $("#setSt").textContent = ""; return; }
-    const key = $("#key").value.trim(), skey = $("#skey").value.trim();
+    const key = $("#key").value.trim(), skey = $("#skey").value.trim(), mkey = $("#mkey").value.trim();
+    if(/[^\x20-\x7e]/.test(mkey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "Googleマップのキーは半角の英数字・記号で入力してください。"; return; }
     if(/[^\x20-\x7e]/.test(skey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "パスワードは半角の英数字・記号で入力してください。"; return; }
-    setSet({apiKey: key, model: $("#model").value.trim() || DEFAULT_MODEL, searchKey: skey});
+    setSet({apiKey: key, model: $("#model").value.trim() || DEFAULT_MODEL, searchKey: skey, mapsKey: mkey});
     $("#model").value = $("#model").value.trim() || DEFAULT_MODEL;
     const st = $("#setSt");
-    if(key || skey){ $("#skey").value = skey; lockSet(true); st.className = "status ok"; st.textContent = "保存しました。変更するときは「編集」を押してください。"; }
+    if(key || skey || mkey){ $("#skey").value = skey; lockSet(true); st.className = "status ok"; st.textContent = "保存しました。変更するときは「編集」を押してください。"; }
     else { st.className = "status"; st.textContent = "保存しました。APIキーが空です。"; }
   };
   if(dataMsg){ const d = $(dataMsg.id || "#dst"); d.className = "status " + dataMsg.cls; d.textContent = dataMsg.text; }
