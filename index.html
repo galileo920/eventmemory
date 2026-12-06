@@ -788,7 +788,13 @@ function bindGenreCard(rerender){
   if(gMsg){ st.className = "status " + gMsg.cls; st.textContent = gMsg.text; }
   const err = m => { st.className = "status err"; st.textContent = m; };
   document.querySelectorAll("#app .gname").forEach(i => i.addEventListener("input", e => { gDraft[Number(i.dataset.gi)].name = e.target.value; const t = i.closest(".gxe").querySelector(".gxt"); if(t) t.textContent = e.target.value.trim() || "(名前を入力)"; }));
-  document.querySelectorAll("#app .gxh").forEach(h => h.onclick = () => { const g = gDraft[Number(h.dataset.gi)]; g.open = !g.open; h.setAttribute("aria-expanded", g.open); h.closest(".gxe").querySelector(".gxb").hidden = !g.open; });
+  /* 大項目と同じ対応: 開くのは1つだけにして、開いたジャンル名をヘッダーのすぐ下へ移す(閉じたときは位置を変えない) */
+  document.querySelectorAll("#app .gxh").forEach(h => h.onclick = () => {
+    const g = gDraft[Number(h.dataset.gi)], opening = !g.open;
+    gDraft.forEach(x => { x.open = false; }); g.open = opening;
+    document.querySelectorAll("#app .gxh").forEach(x => { const open = !!gDraft[Number(x.dataset.gi)].open; x.setAttribute("aria-expanded", open); x.closest(".gxe").querySelector(".gxb").hidden = !open; });
+    if(opening && $("#gList").dataset.mode !== "sort") scrollUnderHeader(h.closest(".gxe"));
+  });
   document.querySelectorAll("#app [data-gk]").forEach(i => i.addEventListener("input", e => { gDraft[Number(i.dataset.gi)][i.dataset.gk] = i.type === "checkbox" ? i.checked : i.value; if(i.dataset.gk === "noGroup"){ const w = i.closest(".gxb").querySelector(".gxl.one"); if(w){ w.classList.toggle("dis", i.checked); const u = w.querySelector("input"); if(u) u.disabled = i.checked; } } }));
   document.querySelectorAll("#app .gxsw").forEach(b => b.onclick = () => {
     const i = Number(b.dataset.gi); gDraft[i].color = Number(b.dataset.gc);
@@ -984,14 +990,8 @@ function vmParseLL(s){
   return lat >= 20 && lat <= 46 && lng >= 122 && lng <= 154 ? {lat, lng} : null;
 }
 const vmState = i => !i ? ["未登録", ""] : i.lat === null ? ["住所のみ", ""] : ["登録済み", "ok"];
-function venueCardHtml(){
-  const rows = vmRows(), done = rows.filter(r => vmState(venueInfo(r.name))[1] === "ok").length;
-  const shown = rows.filter(r => !vmOnlyNone || r.name === vmOpen || vmState(venueInfo(r.name))[1] !== "ok");
-  const row = r => {
-    const info = venueInfo(r.name), [label, cls] = vmState(info), open = r.name === vmOpen;
-    const sub = [[...r.prefs.keys()].join("・"), r.old.size ? "旧名: " + [...r.old].join("、") : ""].filter(Boolean).join(" ／ ");
-    const d = open ? vmDraft : null;
-    return `<button type="button" class="vmrow" data-vm="${esc(r.name)}" aria-expanded="${open}"><span class="vmn">${esc(r.name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><span class="vms ${cls}">${label}</span></button>${open ? `<div class="vmedit">
+function vmEditHtml(info, d){
+  return `<div class="vmedit">
       <button type="button" class="btn sec" id="vmByName" style="margin-top:0">会場名で指定</button>
       <div id="vmCands"></div>
       <label for="vmAddr">住所</label><div class="cw"><input id="vmAddr" placeholder=" " autocomplete="off" value="${esc(d.addr)}"><button type="button" class="cx" data-clr="vmAddr" aria-label="クリア">×</button></div>
@@ -1003,7 +1003,16 @@ function venueCardHtml(){
       <div class="status" id="vmSt"></div>
       <button type="button" class="btn" id="vmSave">保存</button>
       ${info ? `<button type="button" class="btn sec" id="vmDel"><span>登録を削除</span></button>` : ""}
-    </div>` : ""}`;
+    </div>`;
+}
+function venueCardHtml(){
+  const rows = vmRows(), done = rows.filter(r => vmState(venueInfo(r.name))[1] === "ok").length;
+  const shown = rows.filter(r => !vmOnlyNone || r.name === vmOpen || vmState(venueInfo(r.name))[1] !== "ok");
+  const row = r => {
+    const info = venueInfo(r.name), [label, cls] = vmState(info), open = r.name === vmOpen;
+    const sub = [[...r.prefs.keys()].join("・"), r.old.size ? "旧名: " + [...r.old].join("、") : ""].filter(Boolean).join(" ／ ");
+    const d = open ? vmDraft : null;
+    return `<button type="button" class="vmrow" data-vm="${esc(r.name)}" aria-expanded="${open}"><span class="vmn">${esc(r.name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><span class="vms ${cls}">${label}</span></button>${open ? vmEditHtml(info, d) : ""}`;
   };
   return `<div class="card">
     <h2>会場マスタ</h2>
@@ -1107,25 +1116,37 @@ function vmShowPick(){
     map.on("click", e => { const lat = +e.latlng.lat.toFixed(6), lng = +e.latlng.lng.toFixed(6); put([lat, lng]); const i = $("#vmLL"); i.value = `${lat}, ${lng}`; vmDraft.ll = i.value; vmFillAddr(lat, lng); });
   }).catch(() => { el.innerHTML = `<div class="jp-msg">地図を読み込めませんでした。</div>`; });
 }
+/* 押した行をヘッダーのすぐ下へ移す(スクロールは1回だけ) */
+function scrollUnderHeader(el){
+  /* ヘッダーが隠れているときは先に出す。本文の上の余白は0.22秒かけて縮むので、その動きを止めてから位置を決める(途中で測ると上に行き過ぎる) */
+  const main = SC.querySelector(":scope > main"); if(main) main.style.transition = "none";
+  if(window.chromeShow) chromeShow(); document.body.classList.remove("chrome-tr");
+  SC.scrollTo(0, Math.max(0, SC.scrollTop + el.getBoundingClientRect().top - SC.getBoundingClientRect().top - 8));
+  if(main) requestAnimationFrame(() => requestAnimationFrame(() => { main.style.transition = ""; }));
+}
 function bindVenueCard(rerender){
   /* 開閉や保存で作り直しても、押した行が画面の同じ位置に残るようにする */
   const keep = (name, fn) => { const find = () => [...document.querySelectorAll("#app .vmrow")].find(x => x.dataset.vm === name); const a = find(), top = a ? a.getBoundingClientRect().top : null; fn(); rerender(); queueMicrotask(() => { const b = find(); if(b && top !== null) SC.scrollBy(0, b.getBoundingClientRect().top - top); }); }; /* 画面名(設定)は描画の直後に足されるので、足されたあとに位置を合わせる */
   const msg = (cls, text) => { const s = $("#vmSt"); if(s){ s.className = "status " + cls; s.textContent = text; } };
   $("#vmNone").onchange = e => { vmOnlyNone = e.target.checked; vmOpen = ""; vmDraft = null; vmPickOn = false; rerender(); };
-  /* 会場名をヘッダーのすぐ下に合わせる。スクロール直後でヘッダーが隠れているときに位置を決めると、出てきたヘッダーの裏に入るので、先にヘッダーを出す */
-  const showBars = () => { if(window.chromeShow) chromeShow(); document.body.classList.remove("chrome-tr"); };
-  const toTop = name => { const r = [...document.querySelectorAll("#app .vmrow")].find(x => x.dataset.vm === name); if(!r || vmOpen !== name) return; showBars(); SC.scrollBy(0, r.getBoundingClientRect().top - SC.getBoundingClientRect().top - 8); };
-  document.querySelectorAll("#app .vmrow").forEach(b => b.onclick = () => { const name = b.dataset.vm; showBars(); keep(name, () => {
-    vmPickOn = false;
-    if(vmOpen === name){ vmOpen = ""; vmDraft = null; return; }
+  /* 設定の大項目と同じ対応: 画面は作り直さず、開閉だけを切り替えて、1回だけスクロールする(作り直してから位置を何度も直すと、iPhoneでずれた) */
+  document.querySelectorAll("#app .vmrow").forEach(b => b.onclick = () => {
+    const name = b.dataset.vm, prev = vmOpen, opening = prev !== name;
+    document.querySelectorAll("#app .vmedit").forEach(x => x.remove());
+    const old = document.querySelector('#app .vmrow[aria-expanded="true"]');
+    if(old) old.setAttribute("aria-expanded", "false");
+    vmPickOn = false; vmOpen = ""; vmDraft = null;
+    if(old && vmOnlyNone && vmState(venueInfo(prev))[1] === "ok"){ old.remove(); if(!document.querySelector("#app .vmrow")) return rerender(); } /* 未登録だけ表示のときは、登録済みになった行を閉じたら外す */
+    if(!opening) return; /* 閉じたときは位置を変えない */
     const i = venueInfo(name); vmOpen = name; vmDraft = {addr: i ? i.addr : "", ll: i && i.lat !== null ? `${i.lat}, ${i.lng}` : ""};
+    b.setAttribute("aria-expanded", "true");
+    b.insertAdjacentHTML("afterend", vmEditHtml(i, vmDraft));
+    bindEdit();
+    scrollUnderHeader(b);
   });
-    /* 開いたときは、押した会場名を画面のいちばん上へ移す(閉じたときは位置を変えない) */
-    if(vmOpen !== name) return;
-    let touched = false; SC.addEventListener("touchstart", () => { touched = true; }, {once: true, passive: true});
-    queueMicrotask(() => toTop(name));
-    setTimeout(() => { if(!touched) toTop(name); }, 400); /* あとから位置がずれた場合に、指で触れていなければもう一度合わせる */
-  });
+  bindEdit();
+  if(vmPickOn && !GH.busy) vmShowPick();
+  function bindEdit(){
   if(!$("#vmSave")) return;
   $("#vmAddr").addEventListener("input", e => { vmDraft.addr = e.target.value; });
   $("#vmLL").addEventListener("input", e => { vmDraft.ll = e.target.value; });
@@ -1180,7 +1201,7 @@ function bindVenueCard(rerender){
     keep(name, () => { vmOpen = ""; vmDraft = null; vmPickOn = false; });
     showToast(ok ? "会場の登録を削除しました" : "保存先に保存できませんでした");
   };
-  if(vmPickOn && !GH.busy) vmShowPick();
+  }
 }
 /* ---------- イベント画像(看板・ゲート・ステージなど。4枚まで) ---------- */
 const MAXPHOTO = 4;
@@ -3449,7 +3470,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.35.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.35.4</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
