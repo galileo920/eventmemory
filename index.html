@@ -1053,7 +1053,7 @@ async function gpLookup(name){
 /* 会場名から住所を取得する(eventmemory-searchが、Web検索の結果から抜き出す) */
 async function searchAddress(name){
   const {searchKey, model} = getSet();
-  let r; try { r = await fetch(SEARCH_URL, {method: "POST", headers: {"content-type": "application/json", "x-search-key": searchKey || ""}, body: JSON.stringify({venue: name, model: model || DEFAULT_MODEL, requestedFields: ["address"]})}); } catch(e){ throw gpErr("通信できませんでした。", "network"); }
+  let r; try { r = await fetch(SEARCH_URL, {method: "POST", headers: {"content-type": "application/json", "x-search-key": searchKey || "", ...geminiHdr()}, body: JSON.stringify({venue: name, model: model || DEFAULT_MODEL, requestedFields: ["address"]})}); } catch(e){ throw gpErr("通信できませんでした。", "network"); }
   let j = null; try { j = await r.json(); } catch(e){}
   if(!r.ok || !j) throw gpErr(j && j.code === "bad_passphrase" ? "検索サーバーの合言葉が違います。" : j && j.code === "gemini_rate_limited" ? "Geminiの利用回数の上限に達しました。" : ((j && j.error) || `住所を取得できませんでした(${r.status})。`) + (j && j.detail ? `(${String(j.detail).replace(/\s+/g, " ").slice(0, 200)})` : ""), (j && j.code) || "error");
   return String((j.results && j.results.address) || "").trim();
@@ -1683,11 +1683,13 @@ async function geminiText(prompt, dataUrls, signal, tools){
 /* 出演者の検索: 検索サーバー(eventmemory-search)がTavilyで検索し、Geminiで出演者を抽出する */
 const SEARCH_URL = "https://eventmemory-search.galileo920.workers.dev/search";
 const SEARCH_APP = "https://eventmemory.galileo920.workers.dev";
+/* 検索サーバーがGeminiを呼ぶときは、設定に登録したキーを渡して使わせる(キーを1か所で管理する。未登録・使えない文字のときは、サーバー側のキーを使う) */
+const geminiHdr = () => { const k = String(getSet().apiKey || "").trim(); return /^[\x21-\x7e]{20,200}$/.test(k) ? {"x-gemini-key": k} : {}; };
 async function searchArtists(q){
   const {searchKey, model} = getSet();
   let r;
   try {
-    r = await fetch(SEARCH_URL, {method: "POST", headers: {"content-type": "application/json", "x-search-key": searchKey || ""}, body: JSON.stringify({...q, model: model || DEFAULT_MODEL, requestedFields: ["artist"]})});
+    r = await fetch(SEARCH_URL, {method: "POST", headers: {"content-type": "application/json", "x-search-key": searchKey || "", ...geminiHdr()}, body: JSON.stringify({...q, model: model || DEFAULT_MODEL, requestedFields: ["artist"]})});
   } catch(e){ throw Object.assign(new Error("network"), {code: "network"}); }
   let j = null;
   try { j = await r.json(); } catch(e){}
@@ -3433,7 +3435,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.36.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.36.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
