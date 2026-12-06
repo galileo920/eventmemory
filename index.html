@@ -289,34 +289,13 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .cal-cell .ds{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:6px}
 .cdot{display:block;width:7px;height:7px;border-radius:50%;background:var(--g,var(--g-music))}
 .cal-cell .dn{font-size:11px;color:var(--sub);line-height:7px}
-/* 地図表示。前半はLeafletの動作に必要な最低限のスタイル */
-.leaflet-pane,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile,.leaflet-tile-container,.leaflet-pane>svg,.leaflet-pane>canvas,.leaflet-zoom-box,.leaflet-layer{position:absolute;left:0;top:0}
-.leaflet-container{overflow:hidden;-webkit-tap-highlight-color:transparent;touch-action:none}
-.leaflet-container img{max-width:none!important;max-height:none!important}
-.leaflet-pane{z-index:400}.leaflet-tile-pane{z-index:200}.leaflet-overlay-pane{z-index:400}.leaflet-marker-pane{z-index:600}
-.leaflet-tile{visibility:hidden}.leaflet-tile-loaded{visibility:inherit}
-.leaflet-zoom-animated{transform-origin:0 0}
-.leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
-.leaflet-zoom-anim .leaflet-tile,.leaflet-pan-anim .leaflet-tile{transition:none}
-.leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}
-.leaflet-marker-icon,.leaflet-marker-shadow{display:block;-webkit-user-select:none;user-select:none}
-.leaflet-interactive{cursor:pointer}
-.leaflet-control-container .leaflet-top,.leaflet-control-container .leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}
-.leaflet-top{top:0}.leaflet-bottom{bottom:0}.leaflet-left{left:0}.leaflet-right{right:0}
-.leaflet-control{float:left;clear:both;position:relative;pointer-events:auto}
-.leaflet-right .leaflet-control{float:right}
-.leaflet-control-zoom{margin:8px 0 0 8px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.leaflet-control-zoom a{display:block;width:34px;height:34px;line-height:32px;text-align:center;text-decoration:none;font-size:20px;background:var(--surface);color:var(--ink)}
-.leaflet-control-zoom a+a{border-top:1px solid var(--line)}
-.leaflet-control-zoom a.leaflet-disabled{opacity:.35}
+/* 地図表示(一覧の地図はGoogleマップ。丸のスタイル) */
 .jp-map{position:relative;z-index:0;isolation:isolate;height:min(380px,56vh);min-height:260px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;font:inherit}
 .jp-msg{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;text-align:center;font-size:12px;color:var(--sub)}
 .jp-pin b{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;border:2px solid var(--surface);background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .mapmode{display:flex;gap:8px;margin:0 0 8px}.mapmode button{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}.mapmode button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .jp-pin.on b{background:var(--g-music);color:#fff}
 .jp-pin.many b{width:40px;height:40px}
-.leaflet-control-attribution{padding:1px 6px;font-size:10px;line-height:1.5;background:rgba(255,255,255,.8);color:#333}
-.leaflet-control-attribution a{color:#1f5fbf;text-decoration:none}
 .cal-day{margin:14px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
 .stub.old{border-width:2px;border-color:color-mix(in srgb,var(--g) 38%,var(--surface))}
 .stub.old .when{flex:0 0 76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:12px 6px;border-right:2px dashed color-mix(in srgb,var(--g) 38%,var(--surface));background:color-mix(in srgb,var(--g) 14%,var(--surface))}
@@ -433,8 +412,6 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .vms{flex:none;font-size:12px;color:var(--sub)}.vms.ok{color:var(--ok)}
 .vmedit{padding:10px 0 14px;border-bottom:1px solid var(--line)}
 .jp-map.vm-map{height:280px}
-.vm-pin{color:var(--g-music)}
-.vm-pin .lic{position:static;width:30px;height:30px;display:block;fill:var(--surface)}
 .alrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .alk{flex:none;font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
 .aln{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -956,7 +933,7 @@ function bindAliasCard(rerender){
 /* 会場名の一覧は、登録済みのイベントから作る。同じ会場名は都道府県が違っても1つ。改名の紐付けがある名前は、
    「紐付けを適用する」の切り替えに関係なく、常に1つの会場(現在の名前)にまとめる */
 const VM_LS = "livelog_venues_v1";
-let venueMaster = {}, vmOpen = "", vmDraft = null, vmOnlyNone = false, vmPick = null, vmPickOn = false;
+let venueMaster = {}, vmOpen = "", vmDraft = null, vmOnlyNone = false, vmPickOn = false;
 const vmNum = v => v === "" || v === null || v === undefined || !isFinite(+v) ? null : +v;
 const vmClean = list => { const o = {}; (Array.isArray(list) ? list : []).forEach(v => { if(!v) return; const name = wfix(String(v.name || "").trim()), addr = String(v.addr || "").trim(); let lat = vmNum(v.lat), lng = vmNum(v.lng); if(lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) lat = lng = null; if(name && (addr || lat !== null)) o[name] = {addr, lat, lng}; }); return o; };
 const venueList = () => Object.keys(venueMaster).map(name => ({name, ...venueMaster[name]}));
@@ -998,8 +975,8 @@ function vmEditHtml(info, d){
       <label for="vmLL">緯度・経度</label><div class="cw"><input id="vmLL" placeholder="35.6900, 139.7000" autocomplete="off" value="${esc(d.ll)}"><button type="button" class="cx" data-clr="vmLL" aria-label="クリア">×</button></div>
       <div class="hint" style="margin-top:4px">地図アプリでコピーした「緯度, 経度」を貼り付けるか、会場名・住所でも指定できます。会場名で指定すると、会場名をGoogleの検索と、検索サーバー(eventmemory-search)に送ります。住所は、Webの検索結果から取得するため、誤りがないか確認してから保存してください。</div>
       <button type="button" class="btn sec" id="vmByAddr">住所で指定</button>
-      <button type="button" class="btn sec" id="vmPickBtn">${vmPickOn ? "地図を閉じる" : "地図で指定"}</button>
-      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">地図を押した位置が緯度・経度に入ります。</div><div id="vmSlot"></div>` : ""}
+      <button type="button" class="btn sec" id="vmPickBtn">${vmPickOn ? "地図を閉じる" : "地図で確認"}</button>
+      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">入力中の位置(緯度・経度。なければ住所、会場名)をGoogleマップで確認できます。位置を変えたあとは、「会場名で指定」「住所で指定」を押すと、地図も更新されます。</div><div id="vmSlot"></div>` : ""}
       <div class="status" id="vmSt"></div>
       <button type="button" class="btn" id="vmSave">保存</button>
       ${info ? `<button type="button" class="btn sec" id="vmDel"><span>登録を削除</span></button>` : ""}
@@ -1059,24 +1036,17 @@ async function searchAddress(name){
   if(!r.ok || !j) throw gpErr(j && j.code === "bad_passphrase" ? "検索サーバーの合言葉が違います。" : j && j.code === "gemini_rate_limited" ? "Geminiの利用回数の上限に達しました。" : ((j && j.error) || `住所を取得できませんでした(${r.status})。`) + (j && j.detail ? `(${String(j.detail).replace(/\s+/g, " ").slice(0, 200)})` : ""), (j && j.code) || "error");
   return String((j.results && j.results.address) || "").trim();
 }
-/* 位置を指定する地図。最初の中心は、入力中の位置 → その会場の都道府県 → 日本全体 */
+/* 位置を確認する地図(Google Maps Embed API。表示だけで、タップで位置は指定できない)。入力中の位置 → 住所 → 会場名の順で、探す場所を決める */
 function vmShowPick(){
   const slot = $("#vmSlot"); if(!slot) return;
-  const el = document.createElement("div"); el.className = "jp-map vm-map"; el.innerHTML = `<div class="jp-msg">地図を読み込み中…</div>`; slot.appendChild(el);
-  loadLeaflet().then(() => {
-    if(!el.isConnected) return;
-    if(vmPick){ vmPick.remove(); vmPick = null; }
-    el.innerHTML = "";
-    const map = vmPick = L.map(el, {minZoom: 3, maxZoom: 18});
-    map.attributionControl.setPrefix(false);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}).addTo(map);
-    let mark = null;
-    const put = ll => { if(mark) mark.remove(); mark = L.marker(ll, {icon: L.divIcon({className: "vm-pin", iconSize: [30, 30], iconAnchor: [15, 28], html: LIC_V}), keyboard: false}).addTo(map); };
-    const cur = vmParseLL($("#vmLL").value), r = vmRows().find(x => x.name === vmOpen), pref = r && [...r.prefs].sort((a, b) => b[1] - a[1]).map(x => x[0])[0], pi = PREFS.indexOf(pref);
-    if(cur && cur.lat !== null){ map.setView([cur.lat, cur.lng], 16); put([cur.lat, cur.lng]); }
-    else map.setView(pi >= 0 ? PREF_LL[pi] : [36.5, 137.5], pi >= 0 ? 11 : 4);
-    map.on("click", e => { const lat = +e.latlng.lat.toFixed(6), lng = +e.latlng.lng.toFixed(6); put([lat, lng]); const i = $("#vmLL"); i.value = `${lat}, ${lng}`; vmDraft.ll = i.value; });
-  }).catch(() => { el.innerHTML = `<div class="jp-msg">地図を読み込めませんでした。</div>`; });
+  const st = getSet(), key = String(st.embedKey || st.mapsKey || "").trim();
+  if(!/^[\x21-\x7e]{20,100}$/.test(key)){ slot.innerHTML = `<div class="jp-map vm-map"><div class="jp-msg">設定の「GoogleマップのAPIキー」を入力すると、地図が表示されます。</div></div>`; return; }
+  const ll = vmParseLL($("#vmLL").value), addr = $("#vmAddr").value.trim();
+  const q = ll && ll.lat !== null ? `${ll.lat},${ll.lng}` : (addr || [gpPref(vmOpen), vmOpen].filter(Boolean).join(" "));
+  const fr = document.createElement("iframe");
+  fr.className = "jp-map vm-map"; fr.style.cssText = "width:100%;display:block"; fr.title = "会場の地図"; fr.loading = "lazy"; fr.referrerPolicy = "strict-origin-when-cross-origin";
+  fr.src = "https://www.google.com/maps/embed/v1/place?key=" + encodeURIComponent(key) + "&q=" + encodeURIComponent(q) + "&zoom=16&language=ja&region=JP";
+  slot.replaceChildren(fr);
 }
 /* 押した行をヘッダーのすぐ下へ移す(スクロールは1回だけ) */
 function scrollUnderHeader(el){
@@ -3005,8 +2975,7 @@ function fillCal(rows){
    地図はGoogleマップ(Maps JavaScript API。キーは設定画面に入力する)。読み込みは地図を初めて開いたときの1回だけで、同じ地図を使い回す */
 const PREF_LL = [[43.06,141.35],[40.82,140.74],[39.70,141.15],[38.27,140.87],[39.72,140.10],[38.24,140.36],[37.75,140.47],[36.34,140.45],[36.57,139.88],[36.39,139.06],[35.86,139.65],[35.61,140.12],[35.69,139.69],[35.45,139.64],[37.90,139.02],[36.70,137.21],[36.59,136.63],[36.07,136.22],[35.66,138.57],[36.65,138.18],[35.39,136.72],[34.98,138.38],[35.18,136.91],[34.73,136.51],[35.00,135.87],[35.02,135.76],[34.69,135.52],[34.69,135.18],[34.69,135.83],[34.23,135.17],[35.50,134.24],[35.47,133.05],[34.66,133.93],[34.40,132.46],[34.19,131.47],[34.07,134.56],[34.34,134.04],[33.84,132.77],[33.56,133.53],[33.61,130.42],[33.25,130.30],[32.74,129.87],[32.79,130.74],[33.24,131.61],[31.91,131.42],[31.56,130.56],[26.21,127.68]];
 const JP_BOUNDS = [[30.8,129.0],[45.6,146.0]]; /* 最初に収める範囲(沖縄は丸がある場合に含める) */
-const LEAFLET_JS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js";
-let mapSel = "", mapEl = null, jpMap = null, mapMarks = [], mapCounts = new Map(), mapRowsNow = [], leafletP = null, mapShown = 80, mapSig = "", gmP = null, mapMode = "pref", mapVCounts = new Map();
+let mapSel = "", mapEl = null, jpMap = null, mapMarks = [], mapCounts = new Map(), mapRowsNow = [], mapShown = 80, mapSig = "", gmP = null, mapMode = "pref", mapVCounts = new Map();
 const mapFetch = {busy: false, last: 0, failed: new Set(), msg: ""};
 const venueKeysOf = l => [...new Set(venuesOf(l).map(v => vmKey(wfix(v.venue))).filter(Boolean))];
 /* 会場の位置。Googleから取得した30日以内の値を優先し、なければ会場マスタに手入力した値を使う */
@@ -3015,11 +2984,6 @@ function mapItems(){
   if(mapMode !== "venue") return PREFS.map((p, i) => ({key: p, n: mapCounts.get(p) || 0, ll: PREF_LL[i]})).filter(x => x.n);
   const out = []; mapVCounts.forEach((n, k) => { const ll = venuePos(k); if(ll) out.push({key: k, n, ll}); }); return out;
 }
-/* 設定画面の位置指定の地図は、まだLeafletを使う(手順4でGoogleマップの表示に置き換える) */
-const loadLeaflet = () => window.L ? Promise.resolve() : (leafletP || (leafletP = new Promise((ok, ng) => {
-  const s = document.createElement("script"); s.src = LEAFLET_JS;
-  s.onload = () => window.L ? ok() : ng(); s.onerror = ng; document.head.appendChild(s);
-}).catch(e => { leafletP = null; throw e; })));
 const loadGMaps = () => gmP || (gmP = new Promise((ok, ng) => {
   const key = String(getSet().mapsKey || "").trim();
   if(!/^[\x21-\x7e]{20,100}$/.test(key)) return ng(Object.assign(new Error("nokey"), {code: "nokey"}));
@@ -3485,6 +3449,8 @@ function renderSettings(){
       <input id="skey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.searchKey || "")}">
       <label>GoogleマップのAPIキー(Maps JavaScript API)</label>
       <input id="mkey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.mapsKey || "")}">
+      <label>Googleマップ表示用のAPIキー(Maps Embed API。空欄なら、GoogleマップのAPIキーを使います)</label>
+      <input id="ekey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.embedKey || "")}">
       <div class="hint">APIキーとパスワードはこの端末のブラウザ内にだけ保存されます。GeminiのAPIキーは画像の読み取り時にGoogle Gemini APIへ直接送信され、検索サーバーにも渡されます。パスワードは検索サーバー・地図サーバーへ送信されます。GoogleマップのAPIキーは、地図を開いたときにGoogleマップの読み込みに使われます(変えたあとは、アプリを開き直してください)。</div>
       <div class="status" id="setSt"></div>
       <div class="bend"><a class="btn sec" id="keyLink" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="text-decoration:none">APIキーを確認</a><button class="btn" id="saveSet">保存</button></div>
@@ -3506,7 +3472,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.38.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.39.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3525,18 +3491,18 @@ function renderSettings(){
     document.querySelectorAll("#app [data-li]").forEach(x => x.classList.toggle("on", x === b));
   });
   /* 保存したあとは入力欄をロックし、「編集」を押したときだけ変更できる */
-  let setLocked = !!(s.apiKey || s.searchKey || s.mapsKey);
-  const lockSet = on => { setLocked = on; $("#key").disabled = on; $("#model").disabled = on; $("#skey").disabled = on; $("#mkey").disabled = on; $("#saveSet").textContent = on ? "編集" : "保存"; };
+  let setLocked = !!(s.apiKey || s.searchKey || s.mapsKey || s.embedKey);
+  const lockSet = on => { setLocked = on; $("#key").disabled = on; $("#model").disabled = on; $("#skey").disabled = on; $("#mkey").disabled = on; $("#ekey").disabled = on; $("#saveSet").textContent = on ? "編集" : "保存"; };
   lockSet(setLocked);
   $("#saveSet").onclick = () => {
     if(setLocked){ lockSet(false); $("#key").focus(); $("#setSt").textContent = ""; return; }
-    const key = $("#key").value.trim(), skey = $("#skey").value.trim(), mkey = $("#mkey").value.trim();
-    if(/[^\x20-\x7e]/.test(mkey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "GoogleマップのAPIキーは半角の英数字・記号で入力してください。"; return; }
+    const key = $("#key").value.trim(), skey = $("#skey").value.trim(), mkey = $("#mkey").value.trim(), ekey = $("#ekey").value.trim();
+    if(/[^\x20-\x7e]/.test(mkey + ekey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "GoogleマップのAPIキーは半角の英数字・記号で入力してください。"; return; }
     if(/[^\x20-\x7e]/.test(skey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "パスワードは半角の英数字・記号で入力してください。"; return; }
-    setSet({apiKey: key, model: $("#model").value.trim() || DEFAULT_MODEL, searchKey: skey, mapsKey: mkey});
+    setSet({apiKey: key, model: $("#model").value.trim() || DEFAULT_MODEL, searchKey: skey, mapsKey: mkey, embedKey: ekey});
     $("#model").value = $("#model").value.trim() || DEFAULT_MODEL;
     const st = $("#setSt");
-    if(key || skey || mkey){ $("#skey").value = skey; lockSet(true); st.className = "status ok"; st.textContent = "保存しました。変更するときは「編集」を押してください。"; }
+    if(key || skey || mkey || ekey){ $("#skey").value = skey; lockSet(true); st.className = "status ok"; st.textContent = "保存しました。変更するときは「編集」を押してください。"; }
     else { st.className = "status"; st.textContent = "保存しました。APIキーが空です。"; }
   };
   if(dataMsg){ const d = $(dataMsg.id || "#dst"); d.className = "status " + dataMsg.cls; d.textContent = dataMsg.text; }
