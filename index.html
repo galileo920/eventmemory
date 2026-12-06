@@ -993,13 +993,12 @@ const vmState = i => !i ? ["未登録", ""] : i.lat === null ? ["住所のみ", 
 function vmEditHtml(info, d){
   return `<div class="vmedit">
       <button type="button" class="btn sec" id="vmByName" style="margin-top:0">会場名で指定</button>
-      <div id="vmCands"></div>
       <label for="vmAddr">住所</label><div class="cw"><input id="vmAddr" placeholder=" " autocomplete="off" value="${esc(d.addr)}"><button type="button" class="cx" data-clr="vmAddr" aria-label="クリア">×</button></div>
       <label for="vmLL">緯度・経度</label><div class="cw"><input id="vmLL" placeholder="35.6900, 139.7000" autocomplete="off" value="${esc(d.ll)}"><button type="button" class="cx" data-clr="vmLL" aria-label="クリア">×</button></div>
-      <div class="hint" style="margin-top:4px">地図アプリでコピーした「緯度, 経度」を貼り付けるか、会場名・住所・地図でも指定できます。会場名・住所・地図で指定するときは、会場名や入力した住所、位置をOpenStreetMapの検索サービスに送ります(© OpenStreetMap contributors)。</div>
+      <div class="hint" style="margin-top:4px">地図アプリでコピーした「緯度, 経度」を貼り付けるか、会場名・住所でも指定できます。会場名で指定すると、会場名をGoogleの検索と、検索サーバー(eventmemory-search)に送ります。住所は、Webの検索結果から取得するため、誤りがないか確認してから保存してください。</div>
       <button type="button" class="btn sec" id="vmByAddr">住所で指定</button>
       <button type="button" class="btn sec" id="vmPickBtn">${vmPickOn ? "地図を閉じる" : "地図で指定"}</button>
-      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">地図を押した位置が緯度・経度に入ります。住所が空欄なら、住所も入ります。</div><div id="vmSlot"></div>` : ""}
+      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">地図を押した位置が緯度・経度に入ります。</div><div id="vmSlot"></div>` : ""}
       <div class="status" id="vmSt"></div>
       <button type="button" class="btn" id="vmSave">保存</button>
       ${info ? `<button type="button" class="btn sec" id="vmDel"><span>登録を削除</span></button>` : ""}
@@ -1022,80 +1021,42 @@ function venueCardHtml(){
     <div class="vmlist">${shown.length ? shown.map(row).join("") : `<div class="hint">${rows.length ? "未登録の会場はありません。" : "会場の入ったイベントがありません。"}</div>`}</div>
   </div>`;
 }
-/* 住所と緯度・経度の取得は、OpenStreetMapの検索サービス(Nominatim)を使う。利用規約に合わせて、呼び出しは1秒に1回まで、
-   同じ問い合わせは結果を使い回す。ボタンや地図を押したときだけ呼び、入力中の候補表示には使わない */
-const NOMI = "https://nominatim.openstreetmap.org/";
-const nomiCache = new Map();
-let nomiQueue = Promise.resolve(), nomiLast = 0, vmTapNo = 0;
-function nomi(path){
-  if(nomiCache.has(path)) return Promise.resolve(nomiCache.get(path));
-  const run = nomiQueue.then(async () => {
-    if(nomiCache.has(path)) return nomiCache.get(path);
-    const wait = nomiLast + 1100 - Date.now(); if(wait > 0) await new Promise(r => setTimeout(r, wait));
-    nomiLast = Date.now();
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
-    try {
-      const r = await fetch(NOMI + path + "&format=jsonv2&accept-language=ja", {signal: c.signal});
-      if(!r.ok) throw new Error("nominatim " + r.status);
-      const j = await r.json(); nomiCache.set(path, j); return j;
-    } finally { clearTimeout(t); }
-  });
-  nomiQueue = run.catch(() => {});
-  return run;
-}
-/* 返ってきた住所の部品を、日本の住所の順(都道府県 → 市区町村 → 町名 → 番地)につなげる */
-function vmAddrText(j){
-  const a = j && j.address; if(!a || (a.country_code && a.country_code !== "jp")) return "";
-  const m = /^JP-(\d\d)$/.exec(a["ISO3166-2-lvl4"] || ""), pref = (m && PREFS[+m[1] - 1]) || a.province || a.state || "";
-  const parts = [];
-  [a.county, a.city || a.town || a.village, a.city_district, a.suburb, a.quarter, a.neighbourhood].forEach(x => {
-    if(!x || x === pref || parts.includes(x)) return;
-    if(parts.length && x.startsWith(parts[parts.length - 1])) parts.pop(); /* 「後楽」の次が「後楽一丁目」なら、後ろだけ残す */
-    parts.push(x);
-  });
-  return parts.length ? pref + parts.join("") + [a.block_number, a.house_number].filter(Boolean).join("-") : "";
-}
-/* 住所から位置を探す。番地まで見つからないときは、丁目 → 町名の順に短くして探し直す */
-function vmQueries(addr){
-  const t = String(addr || "").normalize("NFKC").replace(/〒?\s*\d{3}-\d{4}\s*/, "").replace(/[‐‑‒–—―−]/g, "-").trim();
-  const q = [t], m = /^(.*?[^\d\s-])\s*(\d+)(?:丁目|-|番)/.exec(t);
-  const town = m ? m[1] : t.replace(/\s*\d[\d\-番地号の]*(\s.*)?$/, "");
-  if(m) q.push(`${m[1]}${m[2]}丁目`);
-  q.push(town);
-  return [...new Set(q.filter(Boolean))];
-}
-async function vmFindLL(addr){
-  const qs = vmQueries(addr);
-  for(let i = 0; i < qs.length; i++){
-    const j = await nomi(`search?limit=1&countrycodes=jp&q=${encodeURIComponent(qs[i])}`);
-    if(Array.isArray(j) && j[0] && isFinite(+j[0].lat) && isFinite(+j[0].lon)) return {lat: +(+j[0].lat).toFixed(6), lng: +(+j[0].lon).toFixed(6), q: qs[i], exact: i === 0};
+/* 緯度・経度は、eventmemory-map(Worker)がGoogleのPlaces APIで取得する。取得した緯度・経度は、保存期限(30日)に合わせて30日だけ端末に残し、
+   30日たったら削除して、次に必要になったときに取り直す(Place IDは期限がないので残し、IDから取得する)。住所は、eventmemory-searchが会場名から取得する */
+const MAP_URL = "https://eventmemory-map.galileo920.workers.dev/place";
+const GP_LS = "livelog_gplace_v1", GP_TTL = 30 * 86400e3;
+let vmTapNo = 0;
+let gpCache = (() => { try { const j = JSON.parse(localStorage.getItem(GP_LS) || "{}"); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch(e){ return {}; } })();
+const gpSave = () => { try { localStorage.setItem(GP_LS, JSON.stringify(gpCache)); } catch(e){} };
+const gpFresh = c => !!c && isFinite(c.lat) && isFinite(c.lng) && Date.now() - c.at < GP_TTL;
+(function gpSweep(){ let ch = false; Object.keys(gpCache).forEach(k => { const c = gpCache[k]; if(!c || typeof c !== "object"){ delete gpCache[k]; ch = true; } else if(c.lat !== undefined && !gpFresh(c)){ gpCache[k] = c.placeId ? {placeId: c.placeId} : {}; ch = true; } }); if(ch) gpSave(); })();
+const gpErr = (m, code) => Object.assign(new Error(m), {code});
+async function mapApi(body){
+  const {searchKey} = getSet();
+  let r; try { r = await fetch(MAP_URL, {method: "POST", headers: {"content-type": "application/json", "x-search-key": searchKey || ""}, body: JSON.stringify(body)}); } catch(e){ throw gpErr("通信できませんでした。通信状況を確認してください。", "network"); }
+  let j = null; try { j = await r.json(); } catch(e){}
+  if(!r.ok || !j){
+    const c = j && j.code;
+    throw gpErr(c === "quota_exceeded" ? "今月の利用上限に達したため、新しい位置は取得できません。" : c === "bad_passphrase" ? "検索サーバーの合言葉が違います。設定を確認してください。" : c === "not_found" ? "見つかりませんでした。" : (j && j.error) || `取得に失敗しました(${r.status})。`, c || "error");
   }
-  return null;
+  return j;
 }
-/* 会場名で探す。登録されている都道府県があれば、その中の候補だけにする。自動では決めず、候補(最大5件)から選ぶ */
-async function vmFindByName(name){
-  const j = await nomi(`search?limit=20&countrycodes=jp&addressdetails=1&q=${encodeURIComponent(name)}`);
-  const r = vmRows().find(x => x.name === name), prefs = r ? [...r.prefs.keys()] : [];
-  const prefOf = x => { const a = x.address || {}, m = /^JP-(\d\d)$/.exec(a["ISO3166-2-lvl4"] || ""); return (m && PREFS[+m[1] - 1]) || a.province || a.state || ""; };
-  return (Array.isArray(j) ? j : []).filter(x => isFinite(+x.lat) && isFinite(+x.lon) && (!prefs.length || prefs.includes(prefOf(x)))).slice(0, 5).map(x => {
-    const addr = vmAddrText(x), full = String(x.display_name || "");
-    return {name: x.name || full.split(",")[0], addr, label: addr || full, lat: +(+x.lat).toFixed(6), lng: +(+x.lon).toFixed(6)};
-  });
+const gpPref = name => { const r = vmRows().find(x => x.name === name); return r ? ([...r.prefs].sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || "") : ""; };
+/* 会場名の緯度・経度。30日以内のキャッシュがあればそれを使い、なければ(期限切れ含む)取得する */
+async function gpLookup(name){
+  const c = gpCache[name];
+  if(gpFresh(c)) return {...c};
+  const j = await mapApi({venue: name, pref: gpPref(name), placeId: (c && c.placeId) || undefined});
+  const v = {placeId: j.placeId, lat: +(+j.lat).toFixed(6), lng: +(+j.lng).toFixed(6), at: Date.now()};
+  gpCache[name] = v; gpSave(); return v;
 }
-/* 地図で指定した位置の住所を、住所欄が空欄のときだけ入れる(入力済みの住所は変えない) */
-async function vmFillAddr(lat, lng){
-  const name = vmOpen, no = ++vmTapNo, box = $("#vmAddr");
-  const say = (cls, text) => { const s = $("#vmSt"); if(s){ s.className = "status " + cls; s.textContent = text; } };
-  if(!box || box.value.trim()){ say("", ""); return; }
-  const stale = () => no !== vmTapNo || vmOpen !== name || !vmDraft;
-  say("", "住所を取得しています…");
-  try {
-    const t = vmAddrText(await nomi(`reverse?lat=${lat}&lon=${lng}&zoom=18`));
-    if(stale()) return;
-    const now = $("#vmAddr"); if(!now || now.value.trim()){ say("", ""); return; }
-    if(!t){ say("err", "この位置の住所は取得できませんでした。"); return; }
-    now.value = t; vmDraft.addr = t; say("ok", "住所を入れました。違う場合は直してください。");
-  } catch(e){ if(!stale()) say("err", "住所を取得できませんでした。通信状況を確認してください。"); }
+/* 会場名から住所を取得する(eventmemory-searchが、Web検索の結果から抜き出す) */
+async function searchAddress(name){
+  const {searchKey, model} = getSet();
+  let r; try { r = await fetch(SEARCH_URL, {method: "POST", headers: {"content-type": "application/json", "x-search-key": searchKey || ""}, body: JSON.stringify({venue: name, model: model || DEFAULT_MODEL, requestedFields: ["address"]})}); } catch(e){ throw gpErr("通信できませんでした。", "network"); }
+  let j = null; try { j = await r.json(); } catch(e){}
+  if(!r.ok || !j) throw gpErr(j && j.code === "bad_passphrase" ? "検索サーバーの合言葉が違います。" : j && j.code === "gemini_rate_limited" ? "Geminiの利用回数の上限に達しました。" : (j && j.error) || `住所を取得できませんでした(${r.status})。`, (j && j.code) || "error");
+  return String((j.results && j.results.address) || "").trim();
 }
 /* 位置を指定する地図。最初の中心は、入力中の位置 → その会場の都道府県 → 日本全体 */
 function vmShowPick(){
@@ -1113,7 +1074,7 @@ function vmShowPick(){
     const cur = vmParseLL($("#vmLL").value), r = vmRows().find(x => x.name === vmOpen), pref = r && [...r.prefs].sort((a, b) => b[1] - a[1]).map(x => x[0])[0], pi = PREFS.indexOf(pref);
     if(cur && cur.lat !== null){ map.setView([cur.lat, cur.lng], 16); put([cur.lat, cur.lng]); }
     else map.setView(pi >= 0 ? PREF_LL[pi] : [36.5, 137.5], pi >= 0 ? 11 : 4);
-    map.on("click", e => { const lat = +e.latlng.lat.toFixed(6), lng = +e.latlng.lng.toFixed(6); put([lat, lng]); const i = $("#vmLL"); i.value = `${lat}, ${lng}`; vmDraft.ll = i.value; vmFillAddr(lat, lng); });
+    map.on("click", e => { const lat = +e.latlng.lat.toFixed(6), lng = +e.latlng.lng.toFixed(6); put([lat, lng]); const i = $("#vmLL"); i.value = `${lat}, ${lng}`; vmDraft.ll = i.value; });
   }).catch(() => { el.innerHTML = `<div class="jp-msg">地図を読み込めませんでした。</div>`; });
 }
 /* 押した行をヘッダーのすぐ下へ移す(スクロールは1回だけ) */
@@ -1151,36 +1112,38 @@ function bindVenueCard(rerender){
   $("#vmAddr").addEventListener("input", e => { vmDraft.addr = e.target.value; });
   $("#vmLL").addEventListener("input", e => { vmDraft.ll = e.target.value; });
   $("#vmByName").onclick = async e => {
-    const b = e.currentTarget, name = vmOpen, box = $("#vmCands");
-    b.disabled = true; vmTapNo++; box.replaceChildren(); msg("", "会場名で探しています…");
+    const b = e.currentTarget, name = vmOpen, no = ++vmTapNo, stale = () => no !== vmTapNo || vmOpen !== name || !vmDraft || !$("#vmLL");
+    b.disabled = true; msg("", "会場名から位置を探しています…");
+    const notes = [];
     try {
-      const list = await vmFindByName(name);
-      if(vmOpen !== name || !box.isConnected) return;
-      if(!list.length) return msg("err", "見つかりませんでした。住所か地図で指定してください。");
-      msg("", "");
-      box.innerHTML = `<div class="hint" style="margin-top:8px">当てはまる場所を選んでください。</div>` + list.map((c, i) => `<button type="button" class="vmcand" data-vmc="${i}"><span class="vmn">${esc(c.name)}<small>${esc(c.label)}</small></span></button>`).join("");
-      box.querySelectorAll("[data-vmc]").forEach(x => x.onclick = () => {
-        const c = list[+x.dataset.vmc];
-        vmTapNo++; vmDraft.ll = `${c.lat}, ${c.lng}`;
-        if(!String(vmDraft.addr || "").trim() && c.addr) vmDraft.addr = c.addr; /* 入力済みの住所は置き換えない */
-        keep(name, () => {});
-        msg("ok", "反映しました。確認して保存してください。");
-      });
-    } catch(err){ if(vmOpen === name) msg("err", "検索できませんでした。通信状況を確認してください。"); }
-    finally { b.disabled = false; }
+      const v = await gpLookup(name);
+      if(stale()) return;
+      vmDraft.ll = `${v.lat}, ${v.lng}`; $("#vmLL").value = vmDraft.ll; notes.push("緯度・経度を入れました。");
+    } catch(err){ if(stale()) return; notes.push("緯度・経度: " + err.message); }
+    if(!String(vmDraft.addr || "").trim()){
+      msg("", "住所を探しています…");
+      try {
+        const a = await searchAddress(name);
+        if(stale()) return;
+        if(a && !String(vmDraft.addr || "").trim()){ vmDraft.addr = a; $("#vmAddr").value = a; notes.push("住所を入れました。違う場合は直してください。"); }
+        else if(!a) notes.push("住所は見つかりませんでした。");
+      } catch(err){ if(stale()) return; notes.push("住所: " + err.message); }
+    }
+    b.disabled = false;
+    msg(notes.some(x => x.includes(": ") || x.includes("見つかりません")) ? "err" : "ok", notes.join(" ") + (notes.some(x => x.startsWith("緯度・経度を")) ? "確認して保存してください。" : ""));
+    if(vmPickOn) keep(name, () => {});
   };
   $("#vmByAddr").onclick = async e => {
     const b = e.currentTarget, name = vmOpen, addr = $("#vmAddr").value.trim();
     if(!addr) return msg("err", "住所を入力してください。");
     b.disabled = true; vmTapNo++; msg("", "住所から位置を探しています…");
     try {
-      const r = await vmFindLL(addr);
+      const r = await mapApi({venue: addr});
       if(vmOpen !== name || !vmDraft || !$("#vmLL")) return;
-      if(!r) return msg("err", "この住所の位置は見つかりませんでした。地図で指定してください。");
-      vmDraft.ll = `${r.lat}, ${r.lng}`;
-      keep(name, () => {}); /* 地図を開いているときは、見つかった位置を中心にして作り直す */
-      msg("ok", (r.exact ? "緯度・経度を入れました。" : `番地までは見つからず、「${r.q}」の位置を入れました。`) + "地図で指定を開くと位置を確認できます。");
-    } catch(err){ if(vmOpen === name) msg("err", "位置を取得できませんでした。通信状況を確認してください。"); }
+      vmDraft.ll = `${(+r.lat).toFixed(6)}, ${(+r.lng).toFixed(6)}`; $("#vmLL").value = vmDraft.ll;
+      msg("ok", "緯度・経度を入れました。確認して保存してください。");
+      if(vmPickOn) keep(name, () => {});
+    } catch(err){ if(vmOpen === name) msg("err", err.message); }
     finally { b.disabled = false; }
   };
   $("#vmPickBtn").onclick = () => keep(vmOpen, () => { vmPickOn = !vmPickOn; });
@@ -3470,7 +3433,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.35.4</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.36.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
