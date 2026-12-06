@@ -1039,7 +1039,7 @@ async function searchAddress(name){
 /* 位置を確認する地図(Google Maps Embed API。表示だけで、タップで位置は指定できない)。入力中の位置 → 住所 → 会場名の順で、探す場所を決める */
 function vmShowPick(){
   const slot = $("#vmSlot"); if(!slot) return;
-  const st = getSet(), key = String(st.embedKey || st.mapsKey || "").trim();
+  const key = String(getSet().mapsKey || "").trim();
   if(!/^[\x21-\x7e]{20,100}$/.test(key)){ slot.innerHTML = `<div class="jp-map vm-map"><div class="jp-msg">設定の「GoogleマップのAPIキー」を入力すると、地図が表示されます。</div></div>`; return; }
   const ll = vmParseLL($("#vmLL").value), addr = $("#vmAddr").value.trim();
   const q = ll && ll.lat !== null ? `${ll.lat},${ll.lng}` : (addr || [gpPref(vmOpen), vmOpen].filter(Boolean).join(" "));
@@ -3447,10 +3447,8 @@ function renderSettings(){
       <input id="key" type="password" autocomplete="off" value="${esc(s.apiKey || "")}">
       <label>検索パスワード</label>
       <input id="skey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.searchKey || "")}">
-      <label>GoogleマップのAPIキー(Maps JavaScript API)</label>
+      <label>GoogleマップのAPIキー</label>
       <input id="mkey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.mapsKey || "")}">
-      <label>Googleマップ表示用のAPIキー(Maps Embed API。空欄なら、GoogleマップのAPIキーを使います)</label>
-      <input id="ekey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.embedKey || "")}">
       <div class="hint">APIキーとパスワードはこの端末のブラウザ内にだけ保存されます。GeminiのAPIキーは画像の読み取り時にGoogle Gemini APIへ直接送信され、検索サーバーにも渡されます。パスワードは検索サーバー・地図サーバーへ送信されます。GoogleマップのAPIキーは、地図を開いたときにGoogleマップの読み込みに使われます(変えたあとは、アプリを開き直してください)。</div>
       <div class="status" id="setSt"></div>
       <div class="bend"><a class="btn sec" id="keyLink" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="text-decoration:none">APIキーを確認</a><button class="btn" id="saveSet">保存</button></div>
@@ -3472,7 +3470,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.39.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.39.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3491,18 +3489,18 @@ function renderSettings(){
     document.querySelectorAll("#app [data-li]").forEach(x => x.classList.toggle("on", x === b));
   });
   /* 保存したあとは入力欄をロックし、「編集」を押したときだけ変更できる */
-  let setLocked = !!(s.apiKey || s.searchKey || s.mapsKey || s.embedKey);
-  const lockSet = on => { setLocked = on; $("#key").disabled = on; $("#model").disabled = on; $("#skey").disabled = on; $("#mkey").disabled = on; $("#ekey").disabled = on; $("#saveSet").textContent = on ? "編集" : "保存"; };
+  let setLocked = !!(s.apiKey || s.searchKey || s.mapsKey);
+  const lockSet = on => { setLocked = on; $("#key").disabled = on; $("#model").disabled = on; $("#skey").disabled = on; $("#mkey").disabled = on; $("#saveSet").textContent = on ? "編集" : "保存"; };
   lockSet(setLocked);
   $("#saveSet").onclick = () => {
     if(setLocked){ lockSet(false); $("#key").focus(); $("#setSt").textContent = ""; return; }
-    const key = $("#key").value.trim(), skey = $("#skey").value.trim(), mkey = $("#mkey").value.trim(), ekey = $("#ekey").value.trim();
-    if(/[^\x20-\x7e]/.test(mkey + ekey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "GoogleマップのAPIキーは半角の英数字・記号で入力してください。"; return; }
+    const key = $("#key").value.trim(), skey = $("#skey").value.trim(), mkey = $("#mkey").value.trim();
+    if(/[^\x20-\x7e]/.test(mkey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "GoogleマップのAPIキーは半角の英数字・記号で入力してください。"; return; }
     if(/[^\x20-\x7e]/.test(skey)){ const st = $("#setSt"); st.className = "status err"; st.textContent = "パスワードは半角の英数字・記号で入力してください。"; return; }
-    setSet({apiKey: key, model: $("#model").value.trim() || DEFAULT_MODEL, searchKey: skey, mapsKey: mkey, embedKey: ekey});
+    setSet({apiKey: key, model: $("#model").value.trim() || DEFAULT_MODEL, searchKey: skey, mapsKey: mkey});
     $("#model").value = $("#model").value.trim() || DEFAULT_MODEL;
     const st = $("#setSt");
-    if(key || skey || mkey || ekey){ $("#skey").value = skey; lockSet(true); st.className = "status ok"; st.textContent = "保存しました。変更するときは「編集」を押してください。"; }
+    if(key || skey || mkey){ $("#skey").value = skey; lockSet(true); st.className = "status ok"; st.textContent = "保存しました。変更するときは「編集」を押してください。"; }
     else { st.className = "status"; st.textContent = "保存しました。APIキーが空です。"; }
   };
   if(dataMsg){ const d = $(dataMsg.id || "#dst"); d.className = "status " + dataMsg.cls; d.textContent = dataMsg.text; }
