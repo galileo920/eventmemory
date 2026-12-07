@@ -3135,6 +3135,7 @@ function fillMap(rows){
   const vmode = mapMode === "venue", sel = (vmode ? vcounts : counts).has(mapSel) ? mapSel : "";
   if(!GH.busy){ mapSel = sel; mapCounts = counts; mapVCounts = vcounts; mapGens = vmode ? vgen : pgen; mapRowsNow = rows; }
   const evs = sel ? rows.filter(l => vmode ? venueKeysOf(l).includes(sel) : normPref(l.pref) === sel) : rows;
+  const sig = [mapMode, sel, sortAsc, evs.length, evs.length ? evs[0].id : ""].join("|");
   if(!GH.busy && sig !== mapSig){ mapSig = sig; mapShown = 80; }
   if(!("IntersectionObserver" in window)) mapShown = evs.length;
   box.innerHTML = `<div class="mapmode" role="group" aria-label="地図の表示"><button type="button" data-mm="pref" class="${vmode ? "" : "on"}" aria-pressed="${!vmode}">都道府県</button><button type="button" data-mm="venue" class="${vmode ? "on" : ""}" aria-pressed="${vmode}">会場</button></div><div class="jp-slot jp-map"></div>
@@ -3219,6 +3220,7 @@ function fillList(){
   const emptyHtml = `<div class="empty">${!loaded ? "読み込み中…" : lives.length ? "該当するイベントがありません" : "まだイベントがありません。<br>下の＋から、最初のイベントを追加しましょう"}</div>`;
   /* 一覧のカードは、最初に一部だけ作り、スクロールに合わせて続きを足す(1000件でも軽く開ける) */
   const lvNow = listView(), base = lvNow === "grid" ? 90 : lvNow === "thumb" ? 36 : 60;
+  const sig = [tab, query, fGenre, fArea, fPref, fYear, fFrom, fTo, fDays, fPrice, fPMin, fPMax, exact ? exact.kind + exact.value : "", JSON.stringify(fKw), lvNow, sortAsc, rows.length].join("|");
   if(sig !== listSig){ listSig = sig; listShown = base; }
   if(!("IntersectionObserver" in window)) listShown = items.length;
   const MORE = '<div id="listMore" style="height:1px;grid-column:1/-1"></div>';
@@ -3495,7 +3497,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.42.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.42.3</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
