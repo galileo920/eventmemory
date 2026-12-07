@@ -413,7 +413,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .vmrow,.vmcand{display:flex;align-items:center;gap:8px;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer;-webkit-appearance:none}
 .vmn{flex:1;min-width:0;overflow-wrap:anywhere}
 .vmn small{display:block;font-size:12px;color:var(--sub)}
-.vms{flex:none;font-size:12px;color:var(--sub)}.vms.ok{color:var(--ok)}
+.vms{flex:none;font-size:12px;color:var(--sub)}.vms.ok{color:var(--ok)}.vms.warn{color:var(--danger)}
 .vmedit{padding:10px 0 14px;border-bottom:1px solid var(--line)}
 .jp-map.vm-map{height:280px}
 .alrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -940,8 +940,9 @@ const VM_LS = "livelog_venues_v1";
 let venueMaster = {}, vmOpen = "", vmDraft = null, vmOnlyNone = false, vmPickOn = false;
 const vmNum = v => v === "" || v === null || v === undefined || !isFinite(+v) ? null : +v;
 const vmClean = list => { const o = {}; (Array.isArray(list) ? list : []).forEach(v => { if(!v) return; const name = wfix(String(v.name || "").trim()), addr = String(v.addr || "").trim(); let lat = vmNum(v.lat), lng = vmNum(v.lng); if(lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) lat = lng = null; if(name && (addr || lat !== null)) o[name] = {addr, lat, lng}; }); return o; };
-const venueList = () => Object.keys(venueMaster).map(name => ({name, ...venueMaster[name]}));
-const setVenues = list => { venueMaster = vmClean(list); };
+const venueList = () => Object.keys(venueMaster).map(name => ({name, addr: venueMaster[name].addr}));
+var gpReady = false;
+const setVenues = list => { venueMaster = vmClean(list); if(gpReady) vmMigrate(); };
 try { setVenues(JSON.parse(localStorage.getItem(VM_LS) || "[]")); } catch(e){}
 async function saveVenues(){
   try { localStorage.setItem(VM_LS, JSON.stringify(venueList())); return true; } catch(e){ return false; }
@@ -949,7 +950,7 @@ async function saveVenues(){
 const vmKey = name => { const m = aliases.venue || {}; let n = wfix(String(name || "").trim()), i = 0; while(Object.prototype.hasOwnProperty.call(m, n) && i++ < 20) n = m[n]; return n; };
 const vmGroup = key => Object.keys(venueMaster).filter(n => vmKey(n) === key);
 /* 会場名(旧名でもよい)の登録内容。現在の名前の登録を優先し、なければ紐付いた名前の登録を使う */
-const venueInfo = name => { const k = vmKey(name), g = vmGroup(k); const withLL = g.filter(n => venueMaster[n].lat !== null); const n = [k, ...withLL, ...g].find(x => venueMaster[x] && (venueMaster[x].lat !== null || !withLL.length)); return n ? venueMaster[n] : null; };
+const venueInfo = name => { const k = vmKey(name), g = vmGroup(k); const n = [k, ...g].find(x => venueMaster[x] && venueMaster[x].addr); return n ? venueMaster[n] : null; };
 function vmRows(){
   const m = new Map();
   lives.forEach(l => { const seen = new Set(); venuesOf(l).forEach(v => {
@@ -971,36 +972,39 @@ function vmParseLL(s){
   const lat = +m[1], lng = +m[2];
   return lat >= 20 && lat <= 46 && lng >= 122 && lng <= 154 ? {lat, lng} : null;
 }
-const vmState = i => !i ? ["未登録", ""] : i.lat === null ? ["住所のみ", ""] : ["登録済み", "ok"];
+/* 位置情報の状態(Place IDと緯度・経度は、一覧の地図と同じ保存先 gpCache で管理する。30日で削除対象) */
+const vmState = key => { const c = gpCache[key]; return gpFresh(c) ? ["位置情報取得済み", "ok"] : c && Object.keys(c).length ? ["再取得が必要", "warn"] : ["未取得", ""]; };
+const gpDay = t => { const d = new Date(t + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+function vmPosText(key){ const c = gpCache[key], [label] = vmState(key); return "位置情報: " + label.replace("位置情報", "") + (gpFresh(c) ? `(${gpDay(c.at)}取得・${gpDay(c.at + GP_TTL)}まで)` : ""); }
 function vmEditHtml(info, d){
   return `<div class="vmedit">
       <button type="button" class="btn sec" id="vmByName" style="margin-top:0">会場名で指定</button>
       <label for="vmAddr">住所</label><div class="cw"><input id="vmAddr" placeholder=" " autocomplete="off" value="${esc(d.addr)}"><button type="button" class="cx" data-clr="vmAddr" aria-label="クリア">×</button></div>
-      <label for="vmLL">緯度・経度</label><div class="cw"><input id="vmLL" placeholder="35.6900, 139.7000" autocomplete="off" value="${esc(d.ll)}"><button type="button" class="cx" data-clr="vmLL" aria-label="クリア">×</button></div>
-      <div class="hint" style="margin-top:4px">地図アプリでコピーした「緯度, 経度」を貼り付けるか、会場名・住所でも指定できます。会場名で指定すると、会場名をGoogleの検索と、検索サーバー(eventmemory-search)に送ります。住所は、Webの検索結果から取得するため、誤りがないか確認してから保存してください。</div>
+      <div class="hint" id="vmPos" style="margin-top:6px">${esc(vmPosText(vmOpen))}</div>
+      <div class="hint" style="margin-top:4px">会場名で指定すると、会場名をGoogleの検索と、検索サーバー(eventmemory-search)に送り、位置情報(Place IDと緯度・経度)を取得して端末に30日間保存します。住所が未登録のときは、Webの検索結果から住所も取得するため、誤りがないか確認してから保存してください。</div>
       <button type="button" class="btn sec" id="vmByAddr">住所で指定</button>
       <button type="button" class="btn sec" id="vmPickBtn">${vmPickOn ? "地図を閉じる" : "地図で確認"}</button>
-      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">入力中の位置(緯度・経度。なければ住所、会場名)をGoogleマップで確認できます。位置を変えたあとは、「会場名で指定」「住所で指定」を押すと、地図も更新されます。</div><div id="vmSlot"></div>` : ""}
+      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">取得した位置(なければ住所、会場名)をGoogleマップで確認できます。「会場名で指定」「住所で指定」を押すと、地図も更新されます。</div><div id="vmSlot"></div>` : ""}
       <div class="status" id="vmSt"></div>
       <button type="button" class="btn" id="vmSave">保存</button>
-      ${info ? `<button type="button" class="btn sec" id="vmDel"><span>登録を削除</span></button>` : ""}
+      ${info || gpCache[vmOpen] ? `<button type="button" class="btn sec" id="vmDel"><span>住所と位置情報を削除</span></button>` : ""}
     </div>`;
 }
 function venueCardHtml(){
-  const rows = vmRows(), done = rows.filter(r => vmState(venueInfo(r.name))[1] === "ok").length;
-  const shown = rows.filter(r => !vmOnlyNone || r.name === vmOpen || vmState(venueInfo(r.name))[1] !== "ok");
+  const rows = vmRows(), done = rows.filter(r => vmState(r.name)[1] === "ok").length;
+  const shown = rows.filter(r => !vmOnlyNone || r.name === vmOpen || vmState(r.name)[1] !== "ok");
   const row = r => {
-    const info = venueInfo(r.name), [label, cls] = vmState(info), open = r.name === vmOpen;
+    const info = venueInfo(r.name), [label, cls] = vmState(r.name), open = r.name === vmOpen;
     const sub = [[...r.prefs.keys()].join("・"), r.old.size ? "旧名: " + [...r.old].join("、") : ""].filter(Boolean).join(" ／ ");
     const d = open ? vmDraft : null;
     return `<button type="button" class="vmrow" data-vm="${esc(r.name)}" aria-expanded="${open}"><span class="vmn">${esc(r.name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><span class="vms ${cls}">${label}</span></button>${open ? vmEditHtml(info, d) : ""}`;
   };
   return `<div class="card">
     <h2>会場マスタ</h2>
-    <div class="hint">会場ごとの住所と緯度・経度を登録します。会場名は登録済みのイベントから表示します。改名の紐付けがある会場は、1つにまとめます。</div>
-    <label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:15px;color:var(--ink)"><input type="checkbox" id="vmNone" style="width:22px;height:22px;flex:none;margin:0"${vmOnlyNone ? " checked" : ""}><span>未登録だけ表示</span></label>
-    <div class="hint" style="margin:0 0 4px">登録済み ${done} ／ 全${rows.length}会場</div>
-    <div class="vmlist">${shown.length ? shown.map(row).join("") : `<div class="hint">${rows.length ? "未登録の会場はありません。" : "会場の入ったイベントがありません。"}</div>`}</div>
+    <div class="hint">会場ごとの住所と位置情報(Place IDと緯度・経度。取得から30日で削除対象)を管理します。会場名は登録済みのイベントから表示します。改名の紐付けがある会場は、1つにまとめます。</div>
+    <label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:15px;color:var(--ink)"><input type="checkbox" id="vmNone" style="width:22px;height:22px;flex:none;margin:0"${vmOnlyNone ? " checked" : ""}><span>位置情報の取得が必要なものだけ表示</span></label>
+    <div class="hint" style="margin:0 0 4px">位置情報取得済み ${done} ／ 全${rows.length}会場</div>
+    <div class="vmlist">${shown.length ? shown.map(row).join("") : `<div class="hint">${rows.length ? "取得が必要な会場はありません。" : "会場の入ったイベントがありません。"}</div>`}</div>
   </div>`;
 }
 /* 緯度・経度は、eventmemory-map(Worker)がGoogleのPlaces APIで取得する。取得した緯度・経度は、保存期限(30日)に合わせて30日だけ端末に残し、
@@ -1008,10 +1012,23 @@ function venueCardHtml(){
 const MAP_URL = "https://eventmemory-map.galileo920.workers.dev/place";
 const GP_LS = "livelog_gplace_v1", GP_TTL = 30 * 86400e3;
 let vmTapNo = 0;
-let gpCache = (() => { try { const j = JSON.parse(localStorage.getItem(GP_LS) || "{}"); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch(e){ return {}; } })();
+var gpCache = (() => { try { const j = JSON.parse(localStorage.getItem(GP_LS) || "{}"); return j && typeof j === "object" && !Array.isArray(j) ? j : {}; } catch(e){ return {}; } })();
 const gpSave = () => { try { localStorage.setItem(GP_LS, JSON.stringify(gpCache)); } catch(e){} };
 const gpFresh = c => !!c && isFinite(c.lat) && isFinite(c.lng) && Date.now() - c.at < GP_TTL;
-(function gpSweep(){ let ch = false; Object.keys(gpCache).forEach(k => { const c = gpCache[k]; if(!c || typeof c !== "object"){ delete gpCache[k]; ch = true; } else if(c.lat !== undefined && !gpFresh(c)){ gpCache[k] = c.placeId ? {placeId: c.placeId} : {}; ch = true; } }); if(ch) gpSave(); })();
+(function gpSweep(){ let ch = false; Object.keys(gpCache).forEach(k => { const c = gpCache[k]; if(!c || typeof c !== "object"){ delete gpCache[k]; ch = true; } else if(c.lat !== undefined && !gpFresh(c)){ gpCache[k] = c.placeId ? {placeId: c.placeId} : {exp: 1}; ch = true; } }); if(ch) gpSave(); })();
+/* 会場マスタに入っていた緯度・経度を、同じ保存先(gpCache)へ移す。取得日は2026/12/6として扱う(そこから30日)。移したら、会場マスタからは緯度・経度を外す */
+function vmMigrate(){
+  const at = Date.parse("2026-12-06T00:00:00+09:00"); let gch = false, vch = false;
+  Object.keys(venueMaster).sort((a, b) => (vmKey(a) === a) - (vmKey(b) === b)).forEach(n => {
+    const v = venueMaster[n]; if(v.lat === null || v.lat === undefined) return;
+    const k = vmKey(n); if(!gpFresh(gpCache[k])){ const old = gpCache[k] || {}; gpCache[k] = {...(old.placeId ? {placeId: old.placeId} : {}), lat: +(+v.lat).toFixed(6), lng: +(+v.lng).toFixed(6), at}; gch = true; }
+    v.lat = v.lng = null; vch = true;
+  });
+  Object.keys(venueMaster).forEach(n => { if(!venueMaster[n].addr){ delete venueMaster[n]; vch = true; } });
+  if(!gpFresh({lat: 0, lng: 0, at})) { /* 30日をすぎていたら、期限切れとして扱う */ Object.keys(gpCache).forEach(k => { const c = gpCache[k]; if(c && c.lat !== undefined && !gpFresh(c)){ gpCache[k] = c.placeId ? {placeId: c.placeId} : {exp: 1}; gch = true; } }); }
+  if(gch) gpSave(); if(vch) saveVenues();
+}
+gpReady = true; vmMigrate();
 const gpErr = (m, code) => Object.assign(new Error(m), {code});
 async function mapApi(body){
   const {searchKey} = getSet();
@@ -1049,8 +1066,8 @@ function vmShowPick(){
   const slot = $("#vmSlot"); if(!slot) return;
   const key = String(getSet().mapsKey || "").trim();
   if(!/^[\x21-\x7e]{20,100}$/.test(key)){ slot.innerHTML = `<div class="jp-map vm-map"><div class="jp-msg">設定の「GoogleマップのAPIキー」を入力すると、地図が表示されます。</div></div>`; return; }
-  const ll = vmParseLL($("#vmLL").value), addr = $("#vmAddr").value.trim();
-  const q = ll && ll.lat !== null ? `${ll.lat},${ll.lng}` : (addr || [gpPref(vmOpen), vmOpen].filter(Boolean).join(" "));
+  const c = gpCache[vmOpen], addr = $("#vmAddr").value.trim();
+  const q = gpFresh(c) ? `${c.lat},${c.lng}` : (addr || [gpPref(vmOpen), vmOpen].filter(Boolean).join(" "));
   const fr = document.createElement("iframe");
   fr.className = "jp-map vm-map"; fr.style.cssText = "width:100%;display:block"; fr.title = "会場の地図"; fr.loading = "lazy"; fr.referrerPolicy = "strict-origin-when-cross-origin";
   fr.src = "https://www.google.com/maps/embed/v1/place?key=" + encodeURIComponent(key) + "&q=" + encodeURIComponent(q) + "&zoom=16&language=ja&region=JP";
@@ -1076,9 +1093,9 @@ function bindVenueCard(rerender){
     const old = document.querySelector('#app .vmrow[aria-expanded="true"]');
     if(old) old.setAttribute("aria-expanded", "false");
     vmPickOn = false; vmOpen = ""; vmDraft = null;
-    if(old && vmOnlyNone && vmState(venueInfo(prev))[1] === "ok"){ old.remove(); if(!document.querySelector("#app .vmrow")) return rerender(); } /* 未登録だけ表示のときは、登録済みになった行を閉じたら外す */
+    if(old && vmOnlyNone && vmState(prev)[1] === "ok"){ old.remove(); if(!document.querySelector("#app .vmrow")) return rerender(); } /* 未登録だけ表示のときは、登録済みになった行を閉じたら外す */
     if(!opening) return; /* 閉じたときは位置を変えない */
-    const i = venueInfo(name); vmOpen = name; vmDraft = {addr: i ? i.addr : "", ll: i && i.lat !== null ? `${i.lat}, ${i.lng}` : ""};
+    const i = venueInfo(name); vmOpen = name; vmDraft = {addr: i ? i.addr : ""};
     b.setAttribute("aria-expanded", "true");
     b.insertAdjacentHTML("afterend", vmEditHtml(i, vmDraft));
     bindEdit();
@@ -1089,15 +1106,14 @@ function bindVenueCard(rerender){
   function bindEdit(){
   if(!$("#vmSave")) return;
   $("#vmAddr").addEventListener("input", e => { vmDraft.addr = e.target.value; });
-  $("#vmLL").addEventListener("input", e => { vmDraft.ll = e.target.value; });
   $("#vmByName").onclick = async e => {
-    const b = e.currentTarget, name = vmOpen, no = ++vmTapNo, stale = () => no !== vmTapNo || vmOpen !== name || !vmDraft || !$("#vmLL");
+    const b = e.currentTarget, name = vmOpen, no = ++vmTapNo, stale = () => no !== vmTapNo || vmOpen !== name || !vmDraft || !$("#vmAddr");
     b.disabled = true; msg("", "会場名から位置を探しています…");
     const notes = [];
     try {
       const v = await gpLookup(name);
       if(stale()) return;
-      vmDraft.ll = `${v.lat}, ${v.lng}`; $("#vmLL").value = vmDraft.ll; notes.push("緯度・経度を入れました。");
+      notes.push("位置情報を取得しました。"); const ps = $("#vmPos"); if(ps) ps.textContent = vmPosText(name);
     } catch(err){ if(stale()) return; notes.push("緯度・経度: " + err.message); }
     if(!String(vmDraft.addr || "").trim()){
       msg("", "住所を探しています…");
@@ -1109,7 +1125,7 @@ function bindVenueCard(rerender){
       } catch(err){ if(stale()) return; notes.push("住所: " + err.message); }
     }
     b.disabled = false;
-    msg(notes.some(x => x.includes(": ") || x.includes("見つかりません")) ? "err" : "ok", notes.join(" ") + (notes.some(x => x.startsWith("緯度・経度を")) ? "確認して保存してください。" : ""));
+    msg(notes.some(x => x.includes(": ") || x.includes("見つかりません")) ? "err" : "ok", notes.join(" ") + (notes.some(x => x.includes("住所を入れ")) ? "住所を確認して保存してください。" : ""));
     if(vmPickOn) keep(name, () => {});
   };
   $("#vmByAddr").onclick = async e => {
@@ -1118,19 +1134,19 @@ function bindVenueCard(rerender){
     b.disabled = true; vmTapNo++; msg("", "住所から位置を探しています…");
     try {
       const r = await mapApi({venue: addr});
-      if(vmOpen !== name || !vmDraft || !$("#vmLL")) return;
-      vmDraft.ll = `${(+r.lat).toFixed(6)}, ${(+r.lng).toFixed(6)}`; $("#vmLL").value = vmDraft.ll;
-      msg("ok", "緯度・経度を入れました。確認して保存してください。");
+      gpCache[name] = {placeId: r.placeId, lat: +(+r.lat).toFixed(6), lng: +(+r.lng).toFixed(6), at: Date.now()}; gpSave();
+      if(vmOpen !== name || !vmDraft || !$("#vmAddr")) return;
+      const ps = $("#vmPos"); if(ps) ps.textContent = vmPosText(name);
+      msg("ok", "住所から位置情報を取得しました。");
       if(vmPickOn) keep(name, () => {});
     } catch(err){ if(vmOpen === name) msg("err", err.message); }
     finally { b.disabled = false; }
   };
   $("#vmPickBtn").onclick = () => keep(vmOpen, () => { vmPickOn = !vmPickOn; });
   $("#vmSave").onclick = async () => {
-    const name = vmOpen, addr = $("#vmAddr").value.trim(), ll = vmParseLL($("#vmLL").value);
-    if(!ll) return msg("err", "緯度・経度は「35.6900, 139.7000」の形で、日本国内の値を入力してください。");
-    if(!addr && ll.lat === null) return msg("err", "住所か緯度・経度を入力してください。");
-    vmGroup(name).forEach(n => delete venueMaster[n]); venueMaster[name] = {addr, lat: ll.lat, lng: ll.lng};
+    const name = vmOpen, addr = $("#vmAddr").value.trim();
+    if(!addr) return msg("err", "住所を入力してください。");
+    vmGroup(name).forEach(n => delete venueMaster[n]); venueMaster[name] = {addr, lat: null, lng: null};
     const ok = await saveVenues();
     keep(name, () => { vmOpen = ""; vmDraft = null; vmPickOn = false; });
     showToast(ok ? "会場を保存しました" : "保存先に保存できませんでした");
@@ -1138,10 +1154,10 @@ function bindVenueCard(rerender){
   if($("#vmDel")) $("#vmDel").onclick = async e => {
     const b = e.currentTarget;
     if(!b.dataset.sure){ b.dataset.sure = "1"; b.textContent = "もう一度押すと削除します"; return; }
-    const name = vmOpen; vmGroup(name).forEach(n => delete venueMaster[n]);
+    const name = vmOpen; vmGroup(name).forEach(n => delete venueMaster[n]); delete gpCache[name]; gpSave();
     const ok = await saveVenues();
     keep(name, () => { vmOpen = ""; vmDraft = null; vmPickOn = false; });
-    showToast(ok ? "会場の登録を削除しました" : "保存先に保存できませんでした");
+    showToast(ok ? "会場の住所と位置情報を削除しました" : "保存先に保存できませんでした");
   };
   }
 }
@@ -2987,7 +3003,7 @@ let mapSel = "", mapEl = null, jpMap = null, mapMarks = [], mapCounts = new Map(
 const mapFetch = {busy: false, last: 0, failed: new Set(), msg: ""};
 const venueKeysOf = l => [...new Set(venuesOf(l).map(v => vmKey(wfix(v.venue))).filter(Boolean))];
 /* 会場の位置。Googleから取得した30日以内の値を優先し、なければ会場マスタに手入力した値を使う */
-const venuePos = key => { const g = gpCache[key]; if(gpFresh(g)) return [g.lat, g.lng]; const i = venueInfo(key); return i && i.lat !== null ? [i.lat, i.lng] : null; };
+const venuePos = key => { const g = gpCache[key]; return gpFresh(g) ? [g.lat, g.lng] : null; };
 function mapItems(){
   if(mapMode !== "venue") return PREFS.map((p, i) => ({key: p, n: mapCounts.get(p) || 0, ll: PREF_LL[i], gs: mapGens.get(p)})).filter(x => x.n);
   const out = []; mapVCounts.forEach((n, k) => { const ll = venuePos(k); if(ll) out.push({key: k, n, ll, gs: mapGens.get(k)}); }); return out;
@@ -3480,7 +3496,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.40.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.41.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3590,7 +3606,7 @@ async function importJSON(e){
         if(add.length){ const cur = genreList(), other = cur.pop(); setGenres(cur.concat(add.map(g => ({...g, name: cleanGName(g.name)}))).slice(0, MAXGENRE).concat([other])); await saveGenres(); gDraft = null; }
       }
     if(j && !Array.isArray(j) && Array.isArray(j.venues)){ /* 会場マスタは、同じ会場名の内容をバックアップのもので上書きする */
-      const add = vmClean(j.venues); if(Object.keys(add).length){ Object.keys(add).forEach(n => { vmGroup(vmKey(n)).forEach(x => delete venueMaster[x]); }); Object.assign(venueMaster, add); await saveVenues(); }
+      const add = vmClean(j.venues); if(Object.keys(add).length){ Object.keys(add).forEach(n => { vmGroup(vmKey(n)).forEach(x => delete venueMaster[x]); }); Object.assign(venueMaster, add); vmMigrate(); await saveVenues(); }
     }
     let n = 0;
     const st = {f: 0, s: 0};
