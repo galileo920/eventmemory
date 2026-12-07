@@ -937,7 +937,7 @@ function bindAliasCard(rerender){
 /* 会場名の一覧は、登録済みのイベントから作る。同じ会場名は都道府県が違っても1つ。改名の紐付けがある名前は、
    「紐付けを適用する」の切り替えに関係なく、常に1つの会場(現在の名前)にまとめる */
 const VM_LS = "livelog_venues_v1";
-let venueMaster = {}, vmOpen = "", vmDraft = null, vmOnlyNone = false, vmPickOn = false;
+let venueMaster = {}, vmOpen = "", vmDraft = null, vmOnlyNone = false, vmPickOn = false, vmPref = "", vmQ = "";
 const vmNum = v => v === "" || v === null || v === undefined || !isFinite(+v) ? null : +v;
 const vmClean = list => { const o = {}; (Array.isArray(list) ? list : []).forEach(v => { if(!v) return; const name = wfix(String(v.name || "").trim()), addr = String(v.addr || "").trim(); let lat = vmNum(v.lat), lng = vmNum(v.lng); if(lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) lat = lng = null; if(name && (addr || lat !== null)) o[name] = {addr, lat, lng}; }); return o; };
 const venueList = () => Object.keys(venueMaster).map(name => ({name, addr: venueMaster[name].addr}));
@@ -992,7 +992,10 @@ function vmEditHtml(info, d){
 }
 function venueCardHtml(){
   const rows = vmRows(), done = rows.filter(r => vmState(r.name)[1] === "ok").length;
-  const shown = rows.filter(r => !vmOnlyNone || r.name === vmOpen || vmState(r.name)[1] !== "ok");
+  const q = vmQ.trim().toLowerCase(), prefsIn = PREFS.filter(p => rows.some(r => r.prefs.has(p)));
+  if(vmPref && !prefsIn.includes(vmPref)) vmPref = "";
+  const filtered = !!(vmPref || q);
+  const shown = rows.filter(r => (!vmOnlyNone || r.name === vmOpen || vmState(r.name)[1] !== "ok") && (!vmPref || r.prefs.has(vmPref)) && (!q || [r.name, ...r.old].some(x => x.toLowerCase().includes(q))));
   const row = r => {
     const info = venueInfo(r.name), [label, cls] = vmState(r.name), open = r.name === vmOpen;
     const sub = [[...r.prefs.keys()].join("・"), r.old.size ? "旧名: " + [...r.old].join("、") : ""].filter(Boolean).join(" ／ ");
@@ -1002,9 +1005,13 @@ function venueCardHtml(){
   return `<div class="card">
     <h2>会場マスタ</h2>
     <div class="hint">会場ごとの住所と位置情報(Place IDと緯度・経度。取得から30日で削除対象)を管理します。会場名は登録済みのイベントから表示します。改名の紐付けがある会場は、1つにまとめます。</div>
+    <div style="display:flex;gap:8px;margin:10px 0 0">
+      <select id="vmPref" aria-label="都道府県で絞り込み" style="flex:none;width:42%"><option value="">都道府県: すべて</option>${prefsIn.map(p => `<option value="${esc(p)}"${p === vmPref ? " selected" : ""}>${esc(p)}</option>`).join("")}</select>
+      <div class="cw" style="flex:1;min-width:0"><input id="vmQ" type="search" placeholder="会場名で絞り込み" autocomplete="off" value="${esc(vmQ)}"></div>
+    </div>
     <label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:15px;color:var(--ink)"><input type="checkbox" id="vmNone" style="width:22px;height:22px;flex:none;margin:0"${vmOnlyNone ? " checked" : ""}><span>位置情報の取得が必要なものだけ表示</span></label>
-    <div class="hint" style="margin:0 0 4px">位置情報取得済み ${done} ／ 全${rows.length}会場</div>
-    <div class="vmlist">${shown.length ? shown.map(row).join("") : `<div class="hint">${rows.length ? "取得が必要な会場はありません。" : "会場の入ったイベントがありません。"}</div>`}</div>
+    <div class="hint" style="margin:0 0 4px">位置情報取得済み ${done} ／ 全${rows.length}会場${filtered || vmOnlyNone ? ` ／ 表示 ${shown.length}会場` : ""}</div>
+    <div class="vmlist">${shown.length ? shown.map(row).join("") : `<div class="hint">${!rows.length ? "会場の入ったイベントがありません。" : filtered ? "該当する会場はありません。" : "取得が必要な会場はありません。"}</div>`}</div>
   </div>`;
 }
 /* 緯度・経度は、eventmemory-map(Worker)がGoogleのPlaces APIで取得する。取得した緯度・経度は、保存期限(30日)に合わせて30日だけ端末に残し、
@@ -1085,6 +1092,11 @@ function bindVenueCard(rerender){
   /* 開閉や保存で作り直しても、押した行が画面の同じ位置に残るようにする */
   const keep = (name, fn) => { const find = () => [...document.querySelectorAll("#app .vmrow")].find(x => x.dataset.vm === name); const a = find(), top = a ? a.getBoundingClientRect().top : null; fn(); rerender(); queueMicrotask(() => { const b = find(); if(b && top !== null) SC.scrollBy(0, b.getBoundingClientRect().top - top); }); }; /* 画面名(設定)は描画の直後に足されるので、足されたあとに位置を合わせる */
   const msg = (cls, text) => { const s = $("#vmSt"); if(s){ s.className = "status " + cls; s.textContent = text; } };
+  $("#vmPref").onchange = e => { vmPref = e.target.value; vmOpen = ""; vmDraft = null; vmPickOn = false; rerender(); };
+  { let t = 0; const q = $("#vmQ"); /* 入力のたびに一覧を作り直す。変換中は待ち、作り直したあとも入力欄の続きから打てるようにする */
+    q.oninput = e => { vmQ = q.value; if(e.isComposing) return; clearTimeout(t); t = setTimeout(go, 300); };
+    q.addEventListener("compositionend", () => { vmQ = q.value; clearTimeout(t); t = setTimeout(go, 300); });
+    function go(){ vmOpen = ""; vmDraft = null; vmPickOn = false; rerender(); const n = $("#vmQ"); if(n){ n.focus(); const l = n.value.length; try { n.setSelectionRange(l, l); } catch(e){} } } }
   $("#vmNone").onchange = e => { vmOnlyNone = e.target.checked; vmOpen = ""; vmDraft = null; vmPickOn = false; rerender(); };
   /* 設定の大項目と同じ対応: 画面は作り直さず、開閉だけを切り替えて、1回だけスクロールする(作り直してから位置を何度も直すと、iPhoneでずれた) */
   document.querySelectorAll("#app .vmrow").forEach(b => b.onclick = () => {
@@ -3509,7 +3521,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.44.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.45.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
