@@ -1131,6 +1131,7 @@ function bindVenueCard(rerender){
   $("#vmByAddr").onclick = async e => {
     const b = e.currentTarget, name = vmOpen, addr = $("#vmAddr").value.trim();
     if(!addr) return msg("err", "住所を入力してください。");
+    if(gpFresh(gpCache[name])) return msg("ok", "30日以内の位置情報があるため、取得しません。" + vmPosText(name).replace("位置情報: ", "(") + ")");
     b.disabled = true; vmTapNo++; msg("", "住所から位置を探しています…");
     try {
       const r = await mapApi({venue: addr});
@@ -3496,7 +3497,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.41.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.41.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
