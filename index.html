@@ -978,13 +978,13 @@ const gpDay = t => { const d = new Date(t + 9 * 3600e3); return `${d.getUTCMonth
 function vmPosText(key){ const c = gpCache[key], [label] = vmState(key); return "位置情報: " + label.replace("位置情報", "") + (gpFresh(c) ? `(${gpDay(c.at)}取得・${gpDay(c.at + GP_TTL)}まで)` : ""); }
 function vmEditHtml(info, d){
   return `<div class="vmedit">
-      <button type="button" class="btn sec" id="vmByName" style="margin-top:0">会場名で指定</button>
+      <button type="button" class="btn sec" id="vmByName" style="margin-top:0">位置情報を取得</button>
       <label for="vmAddr">住所</label><div class="cw"><input id="vmAddr" placeholder=" " autocomplete="off" value="${esc(d.addr)}"><button type="button" class="cx" data-clr="vmAddr" aria-label="クリア">×</button></div>
       <div class="hint" id="vmPos" style="margin-top:6px">${esc(vmPosText(vmOpen))}</div>
-      <div class="hint" style="margin-top:4px">会場名で指定すると、会場名をGoogleの検索と、検索サーバー(eventmemory-search)に送り、位置情報(Place IDと緯度・経度)を取得して端末に30日間保存します。住所が未登録のときは、Webの検索結果から住所も取得するため、誤りがないか確認してから保存してください。</div>
+      <div class="hint" style="margin-top:4px">「位置情報を取得」を押すと、会場名をGoogleの検索と、検索サーバー(eventmemory-search)に送り、位置情報(Place IDと緯度・経度)を取得して端末に30日間保存します。住所が未登録のときは、Webの検索結果から住所も取得するため、誤りがないか確認してから保存してください。</div>
       <button type="button" class="btn sec" id="vmByAddr">住所で指定</button>
       <button type="button" class="btn sec" id="vmPickBtn">${vmPickOn ? "地図を閉じる" : "地図で確認"}</button>
-      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">取得した位置(なければ住所、会場名)をGoogleマップで確認できます。「会場名で指定」「住所で指定」を押すと、地図も更新されます。</div><div id="vmSlot"></div>` : ""}
+      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">取得した位置(なければ住所、会場名)をGoogleマップで確認できます。「位置情報を取得」「住所で指定」を押すと、地図も更新されます。</div><div id="vmSlot"></div>` : ""}
       <div class="status" id="vmSt"></div>
       <button type="button" class="btn" id="vmSave">保存</button>
       ${info || gpCache[vmOpen] ? `<button type="button" class="btn sec" id="vmDel"><span>住所と位置情報を削除</span></button>` : ""}
@@ -3496,7 +3496,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.41.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.41.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
