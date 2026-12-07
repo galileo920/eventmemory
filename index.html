@@ -3011,6 +3011,13 @@ function mapVisSync(keys){
   mapVisSig = sig; mapVis = new Set(keys); clearTimeout(mapVisT);
   mapVisT = setTimeout(() => { if(mapEl && mapEl.isConnected) fillMap(mapRowsNow); }, 250);
 }
+/* 見出しの地域名: 1つならその名前、2つ以上なら「◯会場」「◯都◯道◯府◯県」。ピンを選んでいなければ、地図に見えているものを数える */
+function mapAreaLabel(sel, venue){
+  const keys = sel.length ? sel.filter(k => !mapVis || mapVis.has(k)) : mapVis ? [...mapVis] : [];
+  if(keys.length < 2) return keys[0] || "";
+  if(venue) return keys.length + "会場";
+  return ["都", "道", "府", "県"].map(c => { const n = keys.filter(k => k.endsWith(c)).length; return n ? n + c : ""; }).join("");
+}
 function mapToggle(keys){ const all = keys.every(k => mapSel.includes(k)); mapSel = all ? mapSel.filter(k => !keys.includes(k)) : [...mapSel, ...keys.filter(k => !mapSel.includes(k))]; fillMap(mapRowsNow); }
 const mapFetch = {busy: false, last: 0, failed: new Set(), msg: ""};
 const venueKeysOf = l => [...new Set(venuesOf(l).map(v => vmKey(wfix(v.venue))).filter(Boolean))];
@@ -3146,7 +3153,7 @@ function fillMap(rows){
   box.innerHTML = `<div class="mapmode" role="group" aria-label="地図の表示"><button type="button" data-mm="pref" class="${vmode ? "" : "on"}" aria-pressed="${!vmode}">都道府県</button><button type="button" data-mm="venue" class="${vmode ? "on" : ""}" aria-pressed="${vmode}">会場</button></div><div class="jp-slot jp-map"></div>
     ${vmode ? `<div class="hint" id="mapNote" style="text-align:center;margin-top:8px"></div>` : ""}
     ${!vmode && noPref ? `<div class="hint" style="text-align:center;margin-top:8px">都道府県が未設定のイベント(${noPref}件)は、地図に表示されません。</div>` : ""}
-    <div class="cal-day">${mapVis ? "表示範囲 " : ""}${sel.length ? esc(sel.length <= 3 ? sel.join("・") : sel.slice(0, 3).join("・") + ` ほか${sel.length - 3}`) + " " : ""}${evs.length}件</div>
+    <div class="cal-day">${(a => a ? esc(a) + " " : "")(mapAreaLabel(sel, vmode))}${evs.length}件</div>
     <div id="mapList">${evs.length ? evs.slice(0, mapShown).map(calCardHtml).join("") : `<div class="empty" style="padding:24px 12px">${lives.length ? "該当するイベントがありません" : "まだイベントがありません。<br>下の＋から、最初のイベントを追加しましょう"}</div>`}</div>
     <div id="mapMore" style="height:1px"></div>`;
   if(GH.busy) return;
@@ -3502,7 +3509,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.44.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.44.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
