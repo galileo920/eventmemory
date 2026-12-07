@@ -3048,7 +3048,7 @@ function clusterMarks(){
   for(;;){
     let a = -1, b = -1, best = 0;
     for(let i = 0; i < gs.length; i++) for(let j = i + 1; j < gs.length; j++){
-      const over = (size(gs[i]) + size(gs[j])) / 2 - Math.hypot(gs[i].x - gs[j].x, gs[i].y - gs[j].y);
+      const over = (size(gs[i]) + size(gs[j])) / 2 * 0.75 - Math.hypot(gs[i].x - gs[j].x, gs[i].y - gs[j].y);
       if(over > best){ best = over; a = i; b = j; }
     }
     if(a < 0) return gs;
@@ -3079,8 +3079,31 @@ async function startVenueFetch(){
     mapFetch.msg = todo.length > batch.length ? "取得していない会場があります。続きは、次に地図を開いたときに取得します。" : "";
   } finally { mapFetch.busy = false; mapFetch.last = Date.now(); updateMapNote(); }
 }
+/* 地図の見せ方: 都道府県表示は日本全体。会場表示は、イベントの多い範囲(件数で数えて、端の2.5%ずつを除く)に合わせて拡大し、遠い会場のために全体が縮まないようにする。
+   自分で動かしたあとは、動かさない */
+let mapFitSig = "", mapMoved = false, mapProgUntil = 0;
+function mapJpBounds(){
+  const b = new google.maps.LatLngBounds({lat: JP_BOUNDS[0][0], lng: JP_BOUNDS[0][1]}, {lat: JP_BOUNDS[1][0], lng: JP_BOUNDS[1][1]});
+  if(mapCounts.get("沖縄県")) b.extend({lat: PREF_LL[46][0], lng: PREF_LL[46][1]});
+  return b;
+}
+function mapFitView(){
+  const items = mapMode === "venue" ? mapItems() : [];
+  mapProgUntil = Date.now() + 1500;
+  if(!items.length){ jpMap.fitBounds(mapJpBounds(), 18); return; }
+  const total = items.reduce((a, it) => a + it.n, 0), cut = (idx, lo) => {
+    const a = items.map(it => [it.ll[idx], it.n]).sort((x, y) => x[0] - y[0]); let acc = 0;
+    if(lo){ for(const [v, n] of a){ acc += n; if(acc >= total * 0.025) return v; } return a[0][0]; }
+    for(let i = a.length - 1; i >= 0; i--){ acc += a[i][1]; if(acc >= total * 0.025) return a[i][0]; } return a[a.length - 1][0];
+  };
+  const b = new google.maps.LatLngBounds({lat: cut(0, true), lng: cut(1, true)}, {lat: cut(0, false), lng: cut(1, false)});
+  jpMap.fitBounds(b, 36);
+  google.maps.event.addListenerOnce(jpMap, "idle", () => { if(jpMap.getZoom() > 11) jpMap.setZoom(11); });
+}
 function drawMarks(){
   if(!jpMap) return;
+  const sig = mapMode === "venue" ? "v" + mapItems().length : "p";
+  if(sig !== mapFitSig){ if(mapFitSig[0] !== sig[0]) mapMoved = false; mapFitSig = sig; if(!mapMoved){ mapFitView(); } }
   mapMarks.forEach(m => m.setMap(null)); mapMarks = [];
   const groups = clusterMarks(), z = jpMap.getZoom();
   if(mapSel && groups.some(g => g.prefs.length > 1 && g.prefs.includes(mapSel))){ /* 選んでいる県がほかとまとまったら、選択を外して一覧を全件に戻す */
@@ -3092,7 +3115,7 @@ function drawMarks(){
     const m = new (pinClass())({ll: many ? mUnproj(g.x, g.y, z) : g.lls[0], n: g.n, d, title: label, z: on ? 1000 : 1, color, icon, cls: "jp-pin" + (icon ? " ico" + (g.n > 1 ? " num" : "") : "") + (many ? " many" : "") + (on ? " on" : ""), click: () => {
       if(many){ /* まとめた丸は、その場所を拡大して分ける */
         const b = new google.maps.LatLngBounds(); g.lls.forEach(x => b.extend({lat: x[0], lng: x[1]}));
-        jpMap.fitBounds(b, 40); google.maps.event.addListenerOnce(jpMap, "idle", () => { if(jpMap.getZoom() > 10) jpMap.setZoom(10); });
+        mapMoved = true; jpMap.fitBounds(b, 40); google.maps.event.addListenerOnce(jpMap, "idle", () => { if(jpMap.getZoom() > 10) jpMap.setZoom(10); });
         return;
       }
       const p = g.prefs[0]; mapSel = mapSel === p ? "" : p; fillMap(mapRowsNow);
@@ -3112,7 +3135,8 @@ function showMap(slot){
     const b = new google.maps.LatLngBounds({lat: JP_BOUNDS[0][0], lng: JP_BOUNDS[0][1]}, {lat: JP_BOUNDS[1][0], lng: JP_BOUNDS[1][1]});
     if(mapCounts.get("沖縄県")) b.extend({lat: PREF_LL[46][0], lng: PREF_LL[46][1]});
     jpMap.fitBounds(b, 18);
-    jpMap.addListener("zoom_changed", drawMarks);
+    jpMap.addListener("zoom_changed", () => { if(Date.now() > mapProgUntil) mapMoved = true; drawMarks(); });
+    jpMap.addListener("dragstart", () => { mapMoved = true; });
     google.maps.event.addListenerOnce(jpMap, "idle", drawMarks);
     drawMarks();
   }).catch(e => { mapEl.innerHTML = `<div class="jp-msg">${e && e.code === "nokey" ? "設定の「GoogleマップのAPIキー」を入力すると、地図が表示されます。" : "地図を読み込めませんでした。通信できる状態で、表示を切り替え直してください。"}</div>`; });
@@ -3497,7 +3521,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.41.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.42.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
