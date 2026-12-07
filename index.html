@@ -3008,7 +3008,7 @@ const inView = ll => { const b = jpMap && jpMap.getBounds(); return !b || b.cont
 function mapVisSync(keys){
   if(!jpMap || !jpMap.getBounds()) return;
   const sig = keys.slice().sort().join("\t"); if(sig === mapVisSig) return;
-  mapVisSig = sig; mapVis = new Set(keys); clearTimeout(mapVisT);
+  mapVisSig = sig; mapVis = new Set(keys); mapSel = mapSel.filter(k => mapVis.has(k)); /* 地図の外に出たピンは、選択も外す */ clearTimeout(mapVisT);
   mapVisT = setTimeout(() => { if(mapEl && mapEl.isConnected) fillMap(mapRowsNow); }, 250);
 }
 /* 見出しの地域名: 1つならその名前、2つ以上なら「◯会場」「◯都◯道◯府◯県」。ピンを選んでいなければ、地図に見えているものを数える */
@@ -3049,7 +3049,7 @@ function pinClass(){
     onAdd(){
       const o = this.o, el = document.createElement("div");
       el.className = o.cls; el.style.cssText = `position:absolute;width:${o.d}px;height:${o.d}px;cursor:pointer;z-index:${o.z};--pc:${o.color}`;
-      el.innerHTML = (o.icon ? LIC_V : "") + (o.n > 1 ? `<b>${o.n}</b>` : o.icon ? "" : "<b></b>"); /* 1件のときは数字を出さない */ el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
+      el.innerHTML = (o.icon ? LIC_V : "") + (o.icon && o.n <= 1 ? "" : `<b>${o.n}</b>`); /* 会場のアイコンは、1件のときだけ数字を出さない。都道府県の丸は、1件でも数字を出す */ el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
       el.onclick = ev => { ev.stopPropagation(); o.click(); };
       this.el = el; this.getPanes().overlayMouseTarget.appendChild(el);
     }
@@ -3509,7 +3509,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.44.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.44.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
