@@ -3017,11 +3017,21 @@ let mapSel = [], mapEl = null, jpMap = null, mapMarks = [], mapCounts = new Map(
 /* 地図に見えている範囲だけを、表示と件数の対象にする。見えている都道府県(会場)の組み合わせが変わったら、一覧を作り直す */
 let mapVis = null, mapVisSig = "", mapVisT = 0;
 const inView = ll => { const b = jpMap && jpMap.getBounds(); return !b || b.contains({lat: ll[0], lng: ll[1]}); };
+const mapTouch = new Set(); /* 地図に触れている指 */
+function watchMapTouch(el){
+  el.addEventListener("touchstart", e => {
+    const down = new Set([...e.touches].map(t => t.identifier)); mapTouch.forEach(id => { if(!down.has(id)) mapTouch.delete(id); }); /* 離した合図が届かなかった指は、ここで外す */
+    [...e.changedTouches].forEach(t => mapTouch.add(t.identifier));
+    const target = e.target, up = ev => { [...ev.changedTouches].forEach(t => mapTouch.delete(t.identifier)); }; /* 触れた部品に直接付ける(ピンが作り直されて地図から外れても、離した合図を受け取れる) */
+    target.addEventListener("touchend", up, {passive: true}); target.addEventListener("touchcancel", up, {passive: true});
+  }, {capture: true, passive: true});
+}
 function mapVisSync(keys){
   if(!jpMap || !jpMap.getBounds()) return;
   const sig = keys.slice().sort().join("\t"); if(sig === mapVisSig) return;
   mapVisSig = sig; mapVis = new Set(keys); mapSel = mapSel.filter(k => mapVis.has(k)); /* 地図の外に出たピンは、選択も外す */ clearTimeout(mapVisT);
-  mapVisT = setTimeout(() => { if(mapEl && mapEl.isConnected) fillMap(mapRowsNow); }, 250);
+  const run = () => { if(mapTouch.size){ mapVisT = setTimeout(run, 250); return; } if(mapEl && mapEl.isConnected) fillMap(mapRowsNow); }; /* 指が地図に触れている間は、離れるまで待つ */
+  mapVisT = setTimeout(run, 250);
 }
 /* 見出しの地域名: 1つならその名前、2つ以上なら「◯会場」「◯都◯道◯府◯県」。ピンを選んでいなければ、地図に見えているものを数える */
 function mapAreaLabel(sel, venue){
@@ -3124,8 +3134,8 @@ function drawMarks(){
   });
 }
 function showMap(slot){
-  if(!mapEl){ mapEl = document.createElement("div"); mapEl.className = "jp-map"; mapEl.setAttribute("aria-label", "都道府県ごとのイベント数の地図"); }
-  slot.replaceWith(mapEl); /* 地図は作り直さず、同じものを置き直す(拡大した位置を保つ。地図の読み込み回数も増やさない) */
+  if(!mapEl){ mapEl = document.createElement("div"); mapEl.className = "jp-map"; mapEl.setAttribute("aria-label", "都道府県ごとのイベント数の地図"); watchMapTouch(mapEl); }
+  if(slot) slot.replaceWith(mapEl); /* 地図は作り直さず、同じものを置き直す(拡大した位置を保つ。地図の読み込み回数も増やさない) */
   if(jpMap){ google.maps.event.trigger(jpMap, "resize"); drawMarks(); return; }
   mapEl.innerHTML = `<div class="jp-msg">地図を読み込み中…</div>`;
   loadGMaps().then(() => {
@@ -3139,6 +3149,17 @@ function showMap(slot){
     google.maps.event.addListenerOnce(jpMap, "idle", drawMarks);
     drawMarks();
   }).catch(e => { mapEl.innerHTML = `<div class="jp-msg">${e && e.code === "nokey" ? "設定の「GoogleマップのAPIキー」を入力すると、地図が表示されます。" : "地図を読み込めませんでした。通信できる状態で、表示を切り替え直してください。"}</div>`; });
+}
+/* 地図が表示中なら、地図は外さずに、その前後だけを入れ替える(拡大の操作中に地図を外すと、縮小図に戻ることがあるため) */
+function setAroundMap(box, html){
+  if(!mapEl || mapEl.parentNode !== box){ box.innerHTML = html; return; }
+  const t = document.createElement("template"); t.innerHTML = html;
+  [...box.childNodes].forEach(n => { if(n !== mapEl) n.remove(); });
+  let before = true;
+  [...t.content.childNodes].forEach(n => {
+    if(n.nodeType === 1 && n.classList.contains("jp-slot")){ before = false; return; }
+    if(before) box.insertBefore(n, mapEl); else box.appendChild(n);
+  });
 }
 function fillMap(rows){
   const box = $("#listBody"); if(!box) return;
@@ -3162,12 +3183,13 @@ function fillMap(rows){
   const sig = [mapMode, sel.join("\t"), sortAsc, evs.length, evs.length ? evs[0].id : ""].join("|");
   if(!GH.busy && sig !== mapSig){ mapSig = sig; mapShown = 80; }
   if(!("IntersectionObserver" in window)) mapShown = evs.length;
-  box.innerHTML = `<div class="mapmode" role="group" aria-label="地図の表示"><button type="button" data-mm="pref" class="${vmode ? "" : "on"}" aria-pressed="${!vmode}">都道府県</button><button type="button" data-mm="venue" class="${vmode ? "on" : ""}" aria-pressed="${vmode}">会場</button></div><div class="jp-slot jp-map"></div>
+  const html = `<div class="mapmode" role="group" aria-label="地図の表示"><button type="button" data-mm="pref" class="${vmode ? "" : "on"}" aria-pressed="${!vmode}">都道府県</button><button type="button" data-mm="venue" class="${vmode ? "on" : ""}" aria-pressed="${vmode}">会場</button></div><div class="jp-slot jp-map"></div>
     ${vmode ? `<div class="hint" id="mapNote" style="text-align:center;margin-top:8px"></div>` : ""}
     ${!vmode && noPref ? `<div class="hint" style="text-align:center;margin-top:8px">都道府県が未設定のイベント(${noPref}件)は、地図に表示されません。</div>` : ""}
     <div class="cal-day">${(a => a ? esc(a) + " " : "")(mapAreaLabel(sel, vmode))}${evs.length}件</div>
     <div id="mapList">${evs.length ? evs.slice(0, mapShown).map(calCardHtml).join("") : `<div class="empty" style="padding:24px 12px">${lives.length ? "該当するイベントがありません" : "まだイベントがありません。<br>下の＋から、最初のイベントを追加しましょう"}</div>`}</div>
     <div id="mapMore" style="height:1px"></div>`;
+  setAroundMap(box, html);
   if(GH.busy) return;
   box.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => { if(mapMode === b.dataset.mm) return; mapMode = b.dataset.mm; mapSel = []; mapVis = null; mapVisSig = ""; mapFetch.last = 0; fillMap(mapRowsNow); });
   showMap(box.querySelector(".jp-slot"));
@@ -3521,7 +3543,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
