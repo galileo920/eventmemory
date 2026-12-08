@@ -3018,11 +3018,12 @@ let mapSel = [], mapEl = null, jpMap = null, mapMarks = [], mapCounts = new Map(
 let mapVis = null, mapVisSig = "", mapVisT = 0;
 const inView = ll => { const b = jpMap && jpMap.getBounds(); return !b || b.contains({lat: ll[0], lng: ll[1]}); };
 const mapTouch = new Set(); /* 地図に触れている指 */
+let mapDirty = false; /* 指が触れていて後回しにした、ピンの作り直しがある */
 function watchMapTouch(el){
   el.addEventListener("touchstart", e => {
     const down = new Set([...e.touches].map(t => t.identifier)); mapTouch.forEach(id => { if(!down.has(id)) mapTouch.delete(id); }); /* 離した合図が届かなかった指は、ここで外す */
     [...e.changedTouches].forEach(t => mapTouch.add(t.identifier));
-    const target = e.target, up = ev => { [...ev.changedTouches].forEach(t => mapTouch.delete(t.identifier)); }; /* 触れた部品に直接付ける(ピンが作り直されて地図から外れても、離した合図を受け取れる) */
+    const target = e.target, up = ev => { [...ev.changedTouches].forEach(t => mapTouch.delete(t.identifier)); if(!mapTouch.size && mapDirty) setTimeout(() => { if(mapDirty && el.isConnected) drawMarks(); }, 100); }; /* 触れた部品に直接付ける(ピンが作り直されて地図から外れても、離した合図を受け取れる) */
     target.addEventListener("touchend", up, {passive: true}); target.addEventListener("touchcancel", up, {passive: true});
   }, {capture: true, passive: true});
 }
@@ -3121,6 +3122,8 @@ async function startVenueFetch(){
 }
 function drawMarks(){
   if(!jpMap) return;
+  if(mapTouch.size){ mapDirty = true; return; } /* 指が触れている間はピンを作り直さず、離したあとに行う */
+  mapDirty = false;
   mapMarks.forEach(m => m.setMap(null)); mapMarks = [];
   const groups = clusterMarks(), z = jpMap.getZoom();
   mapVisSync(mapItems().filter(it => inView(it.ll)).map(it => it.key));
@@ -3145,7 +3148,7 @@ function showMap(slot){
     const b = new google.maps.LatLngBounds({lat: JP_BOUNDS[0][0], lng: JP_BOUNDS[0][1]}, {lat: JP_BOUNDS[1][0], lng: JP_BOUNDS[1][1]});
     if(mapCounts.get("沖縄県")) b.extend({lat: PREF_LL[46][0], lng: PREF_LL[46][1]});
     jpMap.fitBounds(b, 18);
-    jpMap.addListener("zoom_changed", drawMarks); jpMap.addListener("idle", drawMarks);
+    jpMap.addListener("idle", drawMarks); /* ピンのまとめ直しは、地図の動きが落ち着いてから */
     google.maps.event.addListenerOnce(jpMap, "idle", drawMarks);
     drawMarks();
   }).catch(e => { mapEl.innerHTML = `<div class="jp-msg">${e && e.code === "nokey" ? "設定の「GoogleマップのAPIキー」を入力すると、地図が表示されます。" : "地図を読み込めませんでした。通信できる状態で、表示を切り替え直してください。"}</div>`; });
@@ -3543,7 +3546,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.3</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
