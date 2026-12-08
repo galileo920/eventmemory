@@ -369,8 +369,6 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .gxr{display:flex;gap:8px;align-items:center}
 .gxr .cw{flex:1;min-width:0;display:block}
 .gxr input{display:block;width:100%;margin:0;height:44px;padding:0 12px;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
-.gxr .gdel{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--danger);border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
-.gxr .gdel:disabled{opacity:.4;cursor:default}
 .gxp{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;justify-items:center;margin:12px 0 4px}
 .gxsw{width:32px;height:32px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);cursor:pointer;padding:0}
 .gxsw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface) inset}
@@ -478,7 +476,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .prow input{margin-top:4px}
 .prow .grip{flex:0 0 40px;height:46px;margin-top:4px;border:0;background:none;color:var(--sub);font-size:24px;line-height:1;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 .prow.drag{opacity:.6}
-.prow .rm{flex:0 0 44px;height:46px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--sub);font-size:20px;cursor:pointer}
+.prow .rm{flex:0 0 44px;height:46px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--danger);font-size:20px;cursor:pointer}
 #artists .grip,#artists .rm{display:none}
 #artists[data-mode="sort"] .grip{display:block}
 #artists[data-mode="del"] .rm{display:block}
@@ -747,13 +745,14 @@ function genreCardHtml(){
     return `<div class="gxe"><div class="gxtop">
       <button type="button" class="gxh" data-gi="${i}" aria-expanded="${!!g.open}"><i style="background:var(${PAL[g.color].v})"></i><span class="gxt">${esc(g.name || "(名前を入力)")}</span><span class="gxc">${g.orig ? n + "件" : "新規"}</span><span class="gxa" aria-hidden="true">›</span></button><button type="button" class="gxg" data-gi="${i}" aria-label="ドラッグして並び替え">≡</button></div>
       <div class="gxb"${g.open ? "" : " hidden"}>
-        <div class="gxr"><span class="cw"><input class="gname" id="gx${i}-name" data-gi="${i}" value="${esc(g.name)}" maxlength="12" placeholder="ジャンル名" aria-label="ジャンル名"><button type="button" class="cx" data-clr="gx${i}-name" aria-label="クリア">×</button></span><button type="button" class="gdel" data-gi="${i}"${n ? " disabled" : ""}>削除</button></div>
+        <div class="gxr"><span class="cw"><input class="gname" id="gx${i}-name" data-gi="${i}" value="${esc(g.name)}" maxlength="12" placeholder="ジャンル名" aria-label="ジャンル名"><button type="button" class="cx" data-clr="gx${i}-name" aria-label="クリア">×</button></span></div>
         <div class="gxp" role="group" aria-label="色">${PAL.map((c, k) => k === OTHER_COLOR ? "" : `<button type="button" class="gxsw${g.color === k ? " on" : ""}" data-gi="${i}" data-gc="${k}" style="background:var(${c.v})" aria-label="${c.n}" aria-pressed="${g.color === k}"></button>`).join("")}</div>
         <div class="gxk"><span>自動入力しない:</span>${ck("skipArtist", "出演者")}${ck("skipOpen", "開場")}${ck("skipStart", "開演")}</div>
         <div class="gxl"><label>開場の表示名<span class="cw"><input id="gx${i}-openLabel" data-gi="${i}" data-gk="openLabel" value="${esc(g.openLabel || "")}" placeholder="開場" maxlength="6"><button type="button" class="cx" data-clr="gx${i}-openLabel" aria-label="クリア">×</button></span></label><label>開演の表示名<span class="cw"><input id="gx${i}-startLabel" data-gi="${i}" data-gk="startLabel" value="${esc(g.startLabel || "")}" placeholder="開演" maxlength="6"><button type="button" class="cx" data-clr="gx${i}-startLabel" aria-label="クリア">×</button></span></label></div>
         <div class="gxk"><label><input type="checkbox" data-gi="${i}" data-gk="noGroup"${g.noGroup ? " checked" : ""}>「イベントごと」の表示でまとめない</label></div>
         <div class="gxl one${g.noGroup ? " dis" : ""}"><label>まとめたときの数え方<span class="nb">(全○○)</span><span class="cw"><input id="gx${i}-groupUnit" data-gi="${i}" data-gk="groupUnit" value="${esc(g.groupUnit || "")}" placeholder="公演" maxlength="4"${g.noGroup ? " disabled" : ""}><button type="button" class="cx" data-clr="gx${i}-groupUnit" aria-label="クリア">×</button></span></label></div>
         <div class="gxn">${g.orig ? (n ? `登録 ${n}件(イベントがあるため削除できません)` : "登録なし") : "新規"}</div>
+        <button type="button" class="btn sec small gdel" data-gi="${i}" style="color:var(--danger)"${n ? " disabled" : ""}>削除</button>
       </div>
     </div>`;
   }).join("");
@@ -988,7 +987,7 @@ function vmEditHtml(info, d){
       ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">取得した位置(なければ住所、会場名)をGoogleマップで確認できます。「位置情報を取得」「住所で指定」を押すと、地図も更新されます。</div><div id="vmSlot"></div>` : ""}
       <div class="status" id="vmSt"></div>
       <button type="button" class="btn" id="vmSave">保存</button>
-      ${info || gpCache[vmOpen] ? `<button type="button" class="btn sec" id="vmDel"><span>住所と位置情報を削除</span></button>` : ""}
+      ${info || gpCache[vmOpen] ? `<button type="button" class="btn danger" id="vmDel">住所と位置情報を削除</button>` : ""}
     </div>`;
 }
 function venueCardHtml(){
@@ -1008,7 +1007,7 @@ function venueCardHtml(){
     <div class="hint">会場ごとの住所と位置情報(Place IDと緯度・経度。取得から30日で削除対象)を管理します。会場名は登録済みのイベントから表示します。改名の紐付けがある会場は、1つにまとめます。</div>
     <div style="display:flex;gap:8px;margin:10px 0 0">
       <div style="flex:none;width:42%"><label for="vmPref" style="margin-top:0">都道府県</label><select id="vmPref"><option value="">すべて</option>${prefsIn.map(p => `<option value="${esc(p)}"${p === vmPref ? " selected" : ""}>${esc(p)}</option>`).join("")}</select></div>
-      <div style="flex:1;min-width:0"><label for="vmQ" style="margin-top:0">会場</label><div class="cw"><input id="vmQ" type="search" placeholder="会場名で絞り込み" autocomplete="off" value="${esc(vmQ)}"></div></div>
+      <div style="flex:1;min-width:0"><label for="vmQ" style="margin-top:0">会場</label><div class="cw"><input id="vmQ" type="search" placeholder="会場名で絞り込み" autocomplete="off" value="${esc(vmQ)}"><button type="button" class="cx" data-clr="vmQ" aria-label="クリア">×</button></div></div>
     </div>
     <label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:15px;color:var(--ink)"><input type="checkbox" id="vmNone" style="width:22px;height:22px;flex:none;margin:0"${vmOnlyNone ? " checked" : ""}><span>位置情報の取得が必要なものだけ表示</span></label>
     <div class="hint" style="margin:0 0 4px">位置情報取得済み ${done} ／ 全${rows.length}会場${filtered || vmOnlyNone ? ` ／ 表示 ${shown.length}会場` : ""}</div>
@@ -1165,10 +1164,11 @@ function bindVenueCard(rerender){
     keep(name, () => { vmOpen = ""; vmDraft = null; vmPickOn = false; });
     showToast(ok ? "会場を保存しました" : "保存先に保存できませんでした");
   };
-  if($("#vmDel")) $("#vmDel").onclick = async e => {
-    const b = e.currentTarget;
-    if(!b.dataset.sure){ b.dataset.sure = "1"; b.textContent = "もう一度押すと削除します"; return; }
-    const name = vmOpen; vmGroup(name).forEach(n => delete venueMaster[n]); delete gpCache[name]; gpSave();
+  if($("#vmDel")) $("#vmDel").onclick = async () => {
+    const name = vmOpen;
+    const a = await askWarn("会場の住所と位置情報を削除しますか？", [`「${name}」の住所と位置情報を削除します。イベントは削除されません。`], [["del", "削除", "danger"], ["back", "戻る", "sec"]]);
+    if(a !== "del") return;
+    vmGroup(name).forEach(n => delete venueMaster[n]); delete gpCache[name]; gpSave();
     const ok = await saveVenues();
     keep(name, () => { vmOpen = ""; vmDraft = null; vmPickOn = false; });
     showToast(ok ? "会場の住所と位置情報を削除しました" : "保存先に保存できませんでした");
@@ -3521,13 +3521,13 @@ function renderSettings(){
     <div class="card">
       <h2>API</h2>
       <label>モデル</label>
-      <input id="model" value="${esc(s.model || DEFAULT_MODEL)}">
+      <div class="cw"><input placeholder=" " id="model" value="${esc(s.model || DEFAULT_MODEL)}"><button type="button" class="cx" data-clr="model" aria-label="クリア">×</button></div>
       <label>GeminiのAPIキー</label>
-      <input id="key" type="password" autocomplete="off" value="${esc(s.apiKey || "")}">
+      <div class="cw"><input placeholder=" " id="key" type="password" autocomplete="off" value="${esc(s.apiKey || "")}"><button type="button" class="cx" data-clr="key" aria-label="クリア">×</button></div>
       <label>GoogleマップのAPIキー</label>
-      <input id="mkey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.mapsKey || "")}">
+      <div class="cw"><input placeholder=" " id="mkey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.mapsKey || "")}"><button type="button" class="cx" data-clr="mkey" aria-label="クリア">×</button></div>
       <label>検索パスワード</label>
-      <input id="skey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.searchKey || "")}">
+      <div class="cw"><input placeholder=" " id="skey" type="password" autocomplete="off" autocapitalize="off" value="${esc(s.searchKey || "")}"><button type="button" class="cx" data-clr="skey" aria-label="クリア">×</button></div>
       <div class="hint">APIキーとパスワードはこの端末のブラウザ内にだけ保存されます。GeminiのAPIキーは画像の読み取り時にGoogle Gemini APIへ直接送信され、検索サーバーにも渡されます。パスワードは検索サーバー・地図サーバーへ送信されます。GoogleマップのAPIキーは、地図を開いたときにGoogleマップの読み込みに使われます(変えたあとは、アプリを開き直してください)。</div>
       <div class="status" id="setSt"></div>
       <div class="bend"><a class="btn sec" id="keyLink" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" style="text-decoration:none">APIキーを確認</a><button class="btn" id="saveSet">保存</button></div>
@@ -3549,7 +3549,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.4</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.7</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3998,7 +3998,7 @@ function openForm(existing){
       <div class="cw"><textarea id="artIn" aria-label="まとめて追加" style="min-height:72px;margin-top:8px" placeholder="名前を「、」「,」「/」や改行で区切って入力"></textarea><button type="button" class="cx" data-clr="artIn" aria-label="クリア">×</button></div>
       <button type="button" class="btn sec" id="artApply">＋ まとめて追加</button>
       <div class="status" id="stApply"></div>
-      <div class="mrow"><button type="button" class="btn sec" id="modeSort">並び替え</button><button type="button" class="btn sec" id="modeDel">削除</button></div>
+      <div class="mrow"><button type="button" class="btn sec" id="modeSort">並び替え</button><button type="button" class="btn sec" id="modeDel" style="color:var(--danger)">削除</button></div>
       <button type="button" class="btn sec" id="sortArtist">読み順に並べ替える</button>
       <div class="status" id="stSort"></div>
       <div id="artFetch">${getSet().searchKey ? `
@@ -4412,7 +4412,7 @@ function renderBatch(){
     if(act){
       const id = act.dataset.bid;
       if(act.dataset.bact === "del"){
-        if(!confirm("この写真を一覧から削除しますか?")) return;
+        if(!confirm("このイベントを一覧から削除しますか?")) return;
         if(bMedia[id]){ URL.revokeObjectURL(bMedia[id].url); delete bMedia[id]; }
         bItems = bItems.filter(i => i.id !== id); bPersist(); bRefresh();
       } else if(act.dataset.bact === "copy"){
