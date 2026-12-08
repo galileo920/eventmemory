@@ -293,13 +293,13 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .jp-map{position:relative;z-index:0;isolation:isolate;height:min(380px,56vh);min-height:260px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;font:inherit}
 .jp-msg{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;text-align:center;font-size:12px;color:var(--sub)}
 .jp-pin{--pc:#000}
-.jp-pin b{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;border:2px solid #fff;background:var(--pc);color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 0 2px rgba(0,0,0,.55);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.jp-pin b{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:var(--pc);color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 0 2px rgba(0,0,0,.55);box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .jp-pin.ico .lic{display:block;width:100%;height:100%;fill:var(--pc);stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
 .jp-pin.ico .lic circle{fill:#fff;stroke:none}.jp-pin.ico.num .lic circle{display:none}
 .jp-pin.ico b{position:absolute;left:50%;top:23%;transform:translateX(-50%);width:auto;height:auto;border:0;border-radius:0;background:none;box-shadow:none;font-size:11px;line-height:1}
 .jp-pin.on{transform:scale(1.25);transform-origin:50% 100%}.jp-pin.on b{box-shadow:0 0 0 3px rgba(0,0,0,.55),0 1px 4px rgba(0,0,0,.35)}.jp-pin.ico.on b{box-shadow:none}
 .mapmode{display:flex;gap:8px;margin:0 0 8px}.mapmode button{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}.mapmode button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.jp-pin.many b{width:40px;height:40px}
+.jp-pin.many b{width:34px;height:34px}
 .cal-day{margin:14px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
 .stub.old{border-width:2px;border-color:color-mix(in srgb,var(--g) 38%,var(--surface))}
 .stub.old .when{flex:0 0 76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:12px 6px;border-right:2px dashed color-mix(in srgb,var(--g) 38%,var(--surface));background:color-mix(in srgb,var(--g) 14%,var(--surface))}
@@ -3072,13 +3072,13 @@ function pinClass(){
 }
 /* 画面上で丸が重なる近さのものは、1つにまとめる(数字は合計)。重なりがなくなるまで繰り返す。拡大・縮小のたびに作り直す */
 function clusterMarks(){
-  const z = jpMap.getZoom(), size = g => g.prefs.length > 1 ? 40 : 32;
+  const z = jpMap.getZoom(), size = g => g.prefs.length > 1 ? 34 : 26;
   const gs = [];
   mapItems().filter(it => inView(it.ll)).forEach(it => { const pt = mProj(it.ll, z); gs.push({x: pt.x, y: pt.y, n: it.n, prefs: [it.key], lls: [it.ll], gens: new Set(it.gs || [])}); });
   for(;;){
     let a = -1, b = -1, best = 0;
     for(let i = 0; i < gs.length; i++) for(let j = i + 1; j < gs.length; j++){
-      const over = (size(gs[i]) + size(gs[j])) / 2 * 0.75 - Math.hypot(gs[i].x - gs[j].x, gs[i].y - gs[j].y);
+      const over = (size(gs[i]) + size(gs[j])) / 2 * 0.7 - Math.hypot(gs[i].x - gs[j].x, gs[i].y - gs[j].y);
       if(over > best){ best = over; a = i; b = j; }
     }
     if(a < 0) return gs;
@@ -3115,7 +3115,7 @@ function drawMarks(){
   const groups = clusterMarks(), z = jpMap.getZoom();
   mapVisSync(mapItems().filter(it => inView(it.ll)).map(it => it.key));
   groups.forEach(g => {
-    const many = g.prefs.length > 1, icon = mapMode === "venue" && !many, d = icon ? 36 : many ? 40 : 32, on = g.prefs.some(p => mapSel.includes(p)), label = `${g.prefs.join("・")} ${g.n}件`;
+    const many = g.prefs.length > 1, icon = mapMode === "venue" && !many, d = icon ? 36 : many ? 34 : 26, on = g.prefs.some(p => mapSel.includes(p)), label = `${g.prefs.join("・")} ${g.n}件`;
     const color = g.gens.size === 1 ? gColor([...g.gens][0]) : "#000"; /* ジャンルが1つならそのジャンルの色、複数が重なるときは黒 */
     const m = new (pinClass())({ll: many ? mUnproj(g.x, g.y, z) : g.lls[0], n: g.n, d, title: label, z: on ? 1000 : 1, color, icon, cls: "jp-pin" + (icon ? " ico" + (g.n > 1 ? " num" : "") : "") + (many ? " many" : "") + (on ? " on" : ""), click: () => {
       mapToggle(g.prefs); /* まとめた丸も、その中の会場のイベントを表示する(拡大は、地図の操作で) */
@@ -3521,7 +3521,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
