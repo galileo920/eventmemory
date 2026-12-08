@@ -295,6 +295,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .jp-pin{--pc:#000}
 .jp-pin b{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:var(--pc);color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 0 2px rgba(0,0,0,.55);box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .jp-pin.ico .lic{display:block;width:100%;height:100%;fill:var(--pc);stroke:#fff;stroke-width:1.6;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.jp-pin.ico .lic{overflow:visible}.jp-pin.ico .lic .ring{display:none}.jp-pin.ico.on .lic .ring{display:inline;fill:none;stroke:rgba(0,0,0,.55);stroke-width:5.6}
 .jp-pin.ico .lic circle{fill:#fff;stroke:none}.jp-pin.ico.num .lic circle{display:none}
 .jp-pin.ico b{position:absolute;left:50%;top:23%;transform:translateX(-50%);width:auto;height:auto;border:0;border-radius:0;background:none;box-shadow:none;font-size:11px;line-height:1}
 .jp-pin.on{transform:scale(1.25);transform-origin:50% 100%}.jp-pin.on b{box-shadow:0 0 0 3px rgba(0,0,0,.55),0 1px 4px rgba(0,0,0,.35)}.jp-pin.ico.on b{box-shadow:none}
@@ -3072,7 +3073,7 @@ function pinClass(){
     onAdd(){
       const o = this.o, el = document.createElement("div");
       el.className = o.cls; el.style.cssText = `position:absolute;width:${o.d}px;height:${o.d}px;cursor:pointer;z-index:${o.z};--pc:${o.color}`;
-      el.innerHTML = (o.icon ? LIC_V : "") + (o.icon && o.n <= 1 ? "" : `<b>${o.n}</b>`); /* 会場のアイコンは、1件のときだけ数字を出さない。都道府県の丸は、1件でも数字を出す */ el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
+      el.innerHTML = (o.icon ? LIC_PIN : "") + (o.icon && o.n <= 1 ? "" : `<b>${o.n}</b>`); /* 会場のアイコンは、1件のときだけ数字を出さない。都道府県の丸は、1件でも数字を出す */ el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
       el.onclick = ev => { ev.stopPropagation(); o.click(); };
       this.el = el; this.getPanes().overlayMouseTarget.appendChild(el);
     }
@@ -3120,6 +3121,8 @@ async function startVenueFetch(){
     mapFetch.msg = todo.length > batch.length ? "取得していない会場があります。続きは、次に地図を開いたときに取得します。" : "";
   } finally { mapFetch.busy = false; mapFetch.last = Date.now(); updateMapNote(); }
 }
+/* 地図の会場ピン。ピンと同じ形の線を下に重ねておき、選んだときだけ出して、グレーで囲む */
+const LIC_PIN = LIC_V.replace(/<path d="([^"]+)"\/>/, '<path class="ring" d="$1"/><path d="$1"/>');
 function drawMarks(){
   if(!jpMap) return;
   if(mapTouch.size){ mapDirty = true; return; } /* 指が触れている間はピンを作り直さず、離したあとに行う */
@@ -3546,7 +3549,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.3</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.4</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
