@@ -1167,8 +1167,7 @@ function bindVenueCard(rerender){
   };
   if($("#vmDel")) $("#vmDel").onclick = async () => {
     const name = vmOpen;
-    const a = await askWarn("会場の住所と位置情報を削除しますか？", [`「${name}」の住所と位置情報を削除します。イベントは削除されません。`], [["del", "削除", "danger"], ["back", "戻る", "sec"]]);
-    if(a !== "del") return;
+    if(!confirm(`会場の住所と位置情報を削除しますか？\n\n「${name}」の住所と位置情報を削除します。イベントは削除されません。`)) return;
     vmGroup(name).forEach(n => delete venueMaster[n]); delete gpCache[name]; gpSave();
     const ok = await saveVenues();
     keep(name, () => { vmOpen = ""; vmDraft = null; vmPickOn = false; });
@@ -3557,7 +3556,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.10</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.11</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3952,14 +3951,6 @@ function evWarns(r, others, batch, dup = true){
   }
   return w;
 }
-/* 確認ダイアログ。buttons は [キー, 文言, "sec"か""] の並びで、押したキーを返す */
-const askWarn = (title, lines, buttons) => new Promise(res => {
-  const ov = document.createElement("div");
-  ov.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(15,17,24,.5);display:grid;place-items:center;padding:20px";
-  ov.innerHTML = `<div role="alertdialog" aria-modal="true" style="width:100%;max-width:360px;max-height:86vh;overflow:auto;background:var(--surface);color:var(--ink);border-radius:16px;padding:18px;box-shadow:0 8px 28px rgba(0,0,0,.35)"><b style="font-size:16px">${esc(title)}</b>${lines.map(x => `<p style="margin:8px 0 0;font-size:14px;color:var(--sub)">${esc(x)}</p>`).join("")}${buttons.map(([k, t, c]) => `<button type="button" class="btn ${c}" data-a="${k}">${esc(t)}</button>`).join("")}</div>`;
-  ov.addEventListener("click", ev => { const b = ev.target.closest("[data-a]"); if(!b) return; ev.stopPropagation(); ov.remove(); res(b.dataset.a); });
-  document.body.appendChild(ov);
-});
 function openForm(existing){
   closeDial();
   saveScroll(); sub = true; subKind = "form"; subEdit = !!existing; subBack = () => existing ? openDetail(existing.id) : setTab("list");
@@ -4228,7 +4219,7 @@ function openForm(existing){
       const probe = {id: l.id, title: $("#f_title").value.trim().replace(/\s*\n\s*/g, " "), venue: $("#f_venue").value.trim(), date: $("#f_date").value, open: $("#f_open").value, start: $("#f_start").value, genre: $("#f_genre").value || GENRES[0], artists: readArtists().filter(Boolean)};
       if(probe.title || probe.artists.length){
         const w = evWarns(probe, lives.filter(x => x.id !== l.id), null, !existing || !sameEv(existing, probe));
-        if(w.length){ const a = await askWarn("確認してください", w, [["go", "このまま保存", ""], ["back", "戻る", "sec"]]); if(a !== "go") return; }
+        if(w.length && !confirm(`確認してください\n\n${w.join("\n")}\n\nこのまま保存しますか？`)) return;
       }
     }
     FIELDS.forEach(k => { if(k !== "genre") l[k] = $("#f_" + k).value.trim(); });
@@ -4552,25 +4543,21 @@ async function bRunAll(only){
 async function bRegister(){
   let targets = bItems.filter(i => i.status === "ok");
   if(!targets.length || bRunning) return null;
-  let held = 0;
   { /* 開場が開演より遅い・同じイベントが登録済み(または一括登録の中に2件ある)ときは、登録前に確認する */
     const probe = f => ({title: f.title, venue: f.venue, date: f.date, open: f.open, start: f.start, genre: f.genre || GENRES[0], artists: Array.isArray(f.artists) && f.artists.join("、") === f.artist ? f.artists : splitBulkNames(f.artist)});
     const seen = [], ws = [];
     targets.forEach(it => { const p = probe(it.f), w = evWarns(p, lives, seen); seen.push(p); if(w.length) ws.push({it, w}); });
     if(ws.length){
       const lines = ws.slice(0, 6).map(o => `${bSummary(o.it).t}: ${o.w.join(" ")}`); if(ws.length > 6) lines.push(`ほか${ws.length - 6}件`);
-      const a = await askWarn(`${ws.length}件に確認事項があります`, lines, [["go", `すべて登録(${targets.length}件)`, ""], ["skip", `確認事項のある${ws.length}件を除いて登録`, "sec"], ["back", "戻る", "sec"]]);
-      if(a !== "go"){
+      if(!confirm(`${ws.length}件に確認事項があります\n\n${lines.join("\n")}\n\nすべて登録(${targets.length}件)しますか？`)){
         ws.forEach(o => { o.it.err = o.w.join(" "); o.it.open = true; });
         bPersist(); bRefresh();
-        if(a !== "skip"){ bSetNote("err", "確認事項のある件を開きました。内容を確認してください。"); return null; }
-        held = ws.length; const hs = new Set(ws.map(o => o.it)); targets = targets.filter(it => !hs.has(it));
-        if(!targets.length){ bSetNote("err", `登録できなかった${held}件は、内容を確認してください。`); return {n: 0, fail: held}; }
+        bSetNote("err", "確認事項のある件を開きました。内容を確認してください。"); return;
       }
     }
   }
   const btn = $("#bReg"); btn.disabled = true; bSetNote("", "登録しています…");
-  let n = 0, fail = held;
+  let n = 0, fail = 0;
   for(const it of targets){
     const f = it.f, now = Date.now();
     const rec = {id: uid(), genre: GENRES.includes(f.genre) ? f.genre : GENRES[0], title: f.title, venue: f.venue, pref: f.pref, date: f.date, open: f.open, start: f.start, seatType: f.seatType, seat: f.seat, price: f.price === "" ? "" : Number(f.price), setlist: "", artistRoles: {}, tags: splitTags(f.tags), createdAt: now, updatedAt: now};
