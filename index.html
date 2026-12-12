@@ -3556,7 +3556,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.47.11</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.48.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -4822,6 +4822,46 @@ input[data-dw]{-webkit-appearance:none;appearance:none;height:46px;display:block
   }
   fix(document.body);
   new MutationObserver(ms => ms.forEach(m => { if(inGhostBox(m.target)) return; if(m.type === "characterData") wrap(m.target); else m.addedNodes.forEach(fix); })).observe(document.body, {childList: true, subtree: true, characterData: true});
+})();
+</script>
+<style>
+/* 押した感じ(C案: 縮んで暗くなる)。transformではなくscaleを使い、位置決めのtransformとぶつけない */
+.press{scale:.95;filter:brightness(.82)}
+.press.pt{scale:.9;filter:none;opacity:.45!important}
+.press.pw{scale:.98;filter:brightness(.94)}
+.press.fab{scale:.88}
+.prel{transition:scale .18s ease-out,filter .18s ease-out,opacity .18s ease-out!important}
+</style>
+<script>
+(() => {
+  const HIT = "button,a[href],summary,[role=button],.btn,.cal-cell,.yhead,.brow,.acc-h,.sortrow .cnt.tap,.sdtog";
+  const WIDE = ".stub,.vmrow,.gxh,.acc-h,.yhead,.brow,button.line,.sdbar,.sdtog,.sugg button,.qsug button,.kwcand button,.mopt";
+  let cur = null, at = 0, x = 0, y = 0, wait = 0;
+  const show = b => { wait = 0; at = Date.now(); b.classList.remove("prel"); b.classList.add("press"); };
+  const hide = b => { if(!b.classList.contains("press")) return; b.classList.add("prel"); b.classList.remove("press"); setTimeout(() => { if(!b.classList.contains("press")) b.classList.remove("prel", "pt", "pw"); }, 200); };
+  /* cancel=trueは、スクロールやスワイプになったとき(すぐ戻す) */
+  const off = cancel => {
+    const b = cur; if(!b) return; cur = null;
+    if(wait){ clearTimeout(wait); if(cancel){ wait = 0; b.classList.remove("pt", "pw"); return; } show(b); }
+    setTimeout(() => { if(b !== cur) hide(b); }, cancel ? 0 : Math.max(0, 120 - (Date.now() - at)));
+  };
+  addEventListener("pointerdown", e => {
+    off(true);
+    if(!e.isPrimary || e.button > 0) return;
+    const b = e.target.closest && e.target.closest(HIT);
+    if(!b || b.disabled || b.matches(".grip,.dw-i,[aria-disabled=true]")) return;
+    /* 候補や選択肢が開いているときの欄外タップは「閉じるだけ」なので、押した感じを出さない */
+    if([...document.querySelectorAll(".sugg,.qsug,.kwcand,.mpanel")].some(p => p.offsetParent && p.childElementCount && !p.contains(e.target))) return;
+    const cs = getComputedStyle(b), wide = b.matches(WIDE);
+    const plain = b.matches(".hdslot .btn,.hdback,.hdset,.tabbar button[data-tab]") || !wide && /^(transparent|rgba\(.*, 0\))$/.test(cs.backgroundColor) && !parseFloat(cs.borderTopWidth) && !parseFloat(cs.borderBottomWidth);
+    b.classList.remove("pt", "pw"); if(wide) b.classList.add("pw"); else if(plain) b.classList.add("pt");
+    cur = b; x = e.clientX; y = e.clientY;
+    if(wide) wait = setTimeout(() => show(b), 70); else show(b); /* 行やカードは少し待ち、スクロール時のちらつきを防ぐ */
+  }, true);
+  addEventListener("pointerup", () => off(false), true);
+  addEventListener("pointercancel", () => off(true), true);
+  addEventListener("scroll", () => off(true), {capture: true, passive: true});
+  addEventListener("pointermove", e => { if(cur && Math.hypot(e.clientX - x, e.clientY - y) > 10) off(true); }, {capture: true, passive: true});
 })();
 </script>
 </body>
