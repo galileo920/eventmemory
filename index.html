@@ -3556,7 +3556,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.48.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.48.4</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -4849,7 +4849,7 @@ input[data-dw]{-webkit-appearance:none;appearance:none;height:46px;display:block
     off(true);
     if(!e.isPrimary || e.button > 0) return;
     const b = e.target.closest && e.target.closest(HIT);
-    if(!b || b.disabled || b.matches(".grip,.dw-i,[aria-disabled=true]")) return;
+    if(!b || b.disabled || b.matches(".grip,.dw-i,.msb,.acc-h,.gxh,.vmrow,[aria-disabled=true]")) return;
     /* 候補や選択肢が開いているときの欄外タップは「閉じるだけ」なので、押した感じを出さない */
     if([...document.querySelectorAll(".sugg,.qsug,.kwcand,.mpanel")].some(p => p.offsetParent && p.childElementCount && !p.contains(e.target))) return;
     const cs = getComputedStyle(b), wide = b.matches(WIDE);
