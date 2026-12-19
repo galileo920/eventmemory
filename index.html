@@ -187,7 +187,7 @@ body.fs-lock #scroller{overflow:hidden} /* 絞り込みシートを開いてい�
 .kwhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 6px}
 .kwhd>label{margin:0}
 .kwmode{flex:none;display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface)}
-.kwmode button{border:0;background:none;color:var(--sub);padding:5px 12px;font-size:12px;font-weight:500;cursor:pointer;-webkit-appearance:none}
+.kwmode button{border:0;background:none;color:var(--sub);padding:5px 10px;font-size:12px;font-weight:500;cursor:pointer;-webkit-appearance:none}
 .kwmode button.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
 .kwlist{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
 .kwc.out{background:color-mix(in srgb,var(--danger) 16%,var(--surface))}
@@ -1807,22 +1807,33 @@ const priceOk = l => {
   const p = Number(l.price);
   return (!fPMin || p >= Number(fPMin)) && (!fPMax || p <= Number(fPMax)); /* 範囲指定: 範囲内のイベント。金額が空なら制限なし */
 };
-/* 出演者(a)・会場(v)・タグ(t)のキーワード絞り込み。含む(in)はすべてのキーワードを含むもの、含まない(out)はどれも含まないものだけ出す。部分一致(ひらがな・カタカナ・大文字小文字・波ダッシュは同一視)。出演者・会場は、紐付けを適用しているときは旧名・現在の名前でも判定する */
+/* 出演者(a)・会場(v)・タグ(t)のキーワード絞り込み。含む(in)はすべてのキーワードを含むもの、含まない(out)はどれも含まないものだけ出す。一致(x)は名前が完全に同じものを含むもの、一致のみ(o)は設定した名前と同じ組み合わせだけのもの。含む・含まないは部分一致(ひらがな・カタカナ・大文字小文字・波ダッシュは同一視)。出演者・会場は、紐付けを適用しているときは旧名・現在の名前でも判定する */
 let fKw = [], kwMode = {a: "in", v: "in", t: "in"}, kwDraft = {a: "", v: "", t: ""}, kwFocus = "";
 const KW_FIELDS = [{f: "a", t: "出演者"}, {f: "v", t: "会場"}, {f: "t", t: "タグ"}];
 const kwLabel = f => (KW_FIELDS.find(x => x.f === f) || {}).t || "";
-const kwKey = k => k.f + "|" + k.m + (k.x ? "=" : "|") + k.t; /* x: 完全一致(詳細・集計のリンクから来たとき) */
+const kwKey = k => k.f + "|" + k.m + (k.o ? "#" : k.x ? "=" : "|") + k.t; /* x: 一致(名前が完全に同じ。詳細・集計のリンクから来たときも)、o: 一致のみ(設定した名前と同じ組み合わせだけ) */
 const kwEx = (kind, name) => ({f: kind === "venue" ? "v" : kind === "tag" ? "t" : "a", m: "in", t: String(name), x: true}); /* 詳細・集計のリンクで使う、完全一致の条件(絞り込みの「一致」) */
 const kwNorm = s => wfold(kata2hira(String(s == null ? "" : s))).toLowerCase().replace(/\s+/g, "");
 const kwNames = (l, f) => f === "a" ? artistsOf(l).flatMap(n => aliasNames("artist", n)) : f === "v" ? venueNamesOf(l).flatMap(n => aliasNames("venue", n)) : tagsOf(l);
+/* 「一致のみ」(o): 出演者・会場・タグごとに、設定した名前と同じ組み合わせだけのイベントを出す(例: 出演者にAKB48と乃木坂46を一致のみで設定→その2組だけが出演するイベント)。
+   1イベントの名前を、旧名の紐付けを適用しているときは旧名・現在の名前をひとまとめ(1組)にして数える。役割(ゲストなど)は出演者に数えない */
+const kwGroups = (l, f) => (f === "a" ? artistsOf(l) : f === "v" ? venueNamesOf(l) : tagsOf(l)).map(n => (f === "a" ? aliasNames("artist", n) : f === "v" ? aliasNames("venue", n) : [n]).map(kwNorm));
 const kwOk = l => {
   if(!fKw.length) return true;
   const cache = {};
-  return fKw.every(k => {
+  const ok = fKw.every(k => {
+    if(k.o) return true; /* 一致のみは下でまとめて判定する */
     const w = kwNorm(k.t); if(!w) return true;
     const ns = cache[k.f] || (cache[k.f] = kwNames(l, k.f).map(kwNorm));
     const hit = ns.some(n => k.x ? n === w : n.includes(w));
     return k.m === "out" ? !hit : hit;
+  });
+  if(!ok) return false;
+  return KW_FIELDS.every(F => {
+    const ws = [...new Set(fKw.filter(k => k.o && k.f === F.f).map(k => kwNorm(k.t)).filter(Boolean))];
+    if(!ws.length) return true;
+    const gs = kwGroups(l, F.f);
+    return ws.every(w => gs.some(g => g.includes(w))) && gs.every(g => ws.some(w => g.includes(w)));
   });
 };
 /* 候補: 登録済みの名前(イベントに入力した名前のまま)から、入力した文字で始まるもの(前方一致)を、使用回数順に最大6件出す。入力が空のときは出さない */
@@ -1867,7 +1878,7 @@ function locCols(){
 let fOpen = false, fsScroll = 0, fDirty = false; /* fDirty: 金額・期間の入力で、チップがまだ更新されていない */
 const fDate = d => String(d || "").replace(/^(\d+)-0?(\d+)-0?(\d+)$/, "$1/$2/$3");
 function activeChips(){
-  const c = [], kwc = f => fKw.filter(k => k.f === f).forEach(k => c.push({id: "fkw", v: kwKey(k), t: k.x ? `${kwLabel(k.f)}「${k.t}」` : `${kwLabel(k.f)}${k.m === "out" ? "に含まない" : "に含む"}「${k.t}」`}));
+  const c = [], kwc = f => fKw.filter(k => k.f === f).forEach(k => c.push({id: "fkw", v: kwKey(k), t: `${kwLabel(k.f)}${k.o || k.x ? "" : k.m === "out" ? "に含まない" : "に含む"}「${k.t}」${k.o ? "のみ" : ""}`}));
   fYear.forEach(v => {
     if(v === RANGE){ if(fFrom || fTo) c.push({id: "fy", v, t: fFrom === fTo ? fDate(fFrom) : `${fDate(fFrom)}〜${fDate(fTo)}`}); } /* 期間指定: 開始日・終了日とも未入力なら条件にならないのでチップは出さない。同じ日付なら1つだけ出す */
     else if(v === DAYS){ fDays.forEach(d => c.push({id: "fy", v: DAYS + ":" + d, t: mdLabel(d)})); } /* 日付指定: 月日が未選択なら条件にならないのでチップは出さない */ /* 日付は1つずつチップにして、×で個別に外せる */
@@ -1887,15 +1898,15 @@ const fBtn = () => { const n = activeChips().length; return `<button type="butto
 function kwSection(fs){
   return (fs || KW_FIELDS.map(x => x.f)).map(k => KW_FIELDS.find(x => x.f === k)).filter(Boolean).map(F => {
     const mode = kwMode[F.f], mine = fKw.filter(k => k.f === F.f);
-    return `<div class="kwsec"><div class="kwhd"><label for="kwi_${F.f}">${F.t}</label><div class="kwmode" role="group" aria-label="${F.t}の条件"><button type="button" data-kwm="${F.f}:in" class="${mode === "in" ? "on" : ""}" aria-pressed="${mode === "in"}">含む</button><button type="button" data-kwm="${F.f}:out" class="${mode === "out" ? "on" : ""}" aria-pressed="${mode === "out"}">含まない</button><button type="button" data-kwm="${F.f}:eq" class="${mode === "eq" ? "on" : ""}" aria-pressed="${mode === "eq"}">一致</button></div></div>`
-      + (mine.length ? `<div class="kwlist">${mine.map(k => `<span class="chip kwc${k.m === "out" ? " out" : ""}"><span class="kwe" role="button" tabindex="0" data-kwe="${esc(kwKey(k))}" aria-label="${esc(k.t)}を入力欄に戻して編集"><b>${k.x ? "一致" : k.m === "out" ? "含まない" : "含む"}</b>${esc(k.t)}</span><button type="button" data-kwdel="${esc(kwKey(k))}" aria-label="${esc(k.t)}を解除">×</button></span>`).join("")}</div>` : "")
+    return `<div class="kwsec"><div class="kwhd"><label for="kwi_${F.f}">${F.t}</label><div class="kwmode" role="group" aria-label="${F.t}の条件"><button type="button" data-kwm="${F.f}:in" class="${mode === "in" ? "on" : ""}" aria-pressed="${mode === "in"}">含む</button><button type="button" data-kwm="${F.f}:out" class="${mode === "out" ? "on" : ""}" aria-pressed="${mode === "out"}">含まない</button><button type="button" data-kwm="${F.f}:eq" class="${mode === "eq" ? "on" : ""}" aria-pressed="${mode === "eq"}">一致</button><button type="button" data-kwm="${F.f}:only" class="${mode === "only" ? "on" : ""}" aria-pressed="${mode === "only"}">一致のみ</button></div></div>`
+      + (mine.length ? `<div class="kwlist">${mine.map(k => `<span class="chip kwc${k.m === "out" ? " out" : ""}"><span class="kwe" role="button" tabindex="0" data-kwe="${esc(kwKey(k))}" aria-label="${esc(k.t)}を入力欄に戻して編集"><b>${k.o ? "一致のみ" : k.x ? "一致" : k.m === "out" ? "含まない" : "含む"}</b>${esc(k.t)}</span><button type="button" data-kwdel="${esc(kwKey(k))}" aria-label="${esc(k.t)}を解除">×</button></span>`).join("")}</div>` : "")
       + `<div class="kwrow"><div class="cw"><input type="text" id="kwi_${F.f}" data-kwi="${F.f}" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="done" placeholder="${F.t}を入力" aria-label="${F.t}のキーワード" value="${esc(kwDraft[F.f])}"><button type="button" class="cx" data-clr="kwi_${F.f}" aria-label="クリア">×</button></div><button type="button" class="btn sec kwadd" data-kwa="${F.f}">追加</button></div><div class="kwsug" id="kwsug_${F.f}"></div></div>`;
   }).join("");
 }
 function kwAdd(f, text){
   const parts = String(text || "").split(/[、,，]/).map(x => x.trim()).filter(Boolean);
   if(!parts.length) return false;
-  parts.forEach(t => { const eq = kwMode[f] === "eq", m = eq ? "in" : kwMode[f]; if(!fKw.some(k => k.f === f && k.m === m && !!k.x === eq && kwNorm(k.t) === kwNorm(t))) fKw.push(eq ? {f, m, t, x: true} : {f, m, t}); }); /* 「一致」は完全一致(詳細集計の行から来たときと同じ) */
+  parts.forEach(t => { const md = kwMode[f], c = md === "only" ? {f, m: "in", t, o: true} : md === "eq" ? {f, m: "in", t, x: true} : {f, m: md, t}; if(!fKw.some(k => k.f === f && k.m === c.m && !!k.x === !!c.x && !!k.o === !!c.o && kwNorm(k.t) === kwNorm(t))) fKw.push(c); }); /* 「一致」は名前が完全に同じものを含むイベント、「一致のみ」は設定した名前と同じ組み合わせだけのイベント(kwOk) */
   kwDraft[f] = ""; return true;
 }
 /* 入力欄に書いたまま「完了」で閉じたときも、そのキーワードを反映する */
@@ -1915,7 +1926,7 @@ function kwEdit(key){
   KW_FIELDS.forEach(F => { const i = $("#kwi_" + F.f); if(i) kwDraft[F.f] = i.value; });
   if(String(kwDraft[f] || "").trim()) kwAdd(f, kwDraft[f]);
   fKw = fKw.filter(x => kwKey(x) !== key);
-  kwMode[f] = k.x ? "eq" : k.m; kwDraft[f] = k.t; kwFocus = f;
+  kwMode[f] = k.o ? "only" : k.x ? "eq" : k.m; kwDraft[f] = k.t; kwFocus = f;
   if(!fOpen){ document.body.classList.add("fs-lock"); fOpen = true; fsScroll = 0; } /* 上のチップから押したときは、絞り込みシートを開いて入力欄へ */
   render();
 }
@@ -3342,7 +3353,7 @@ function renderStats(){
     if(!ins.length) return;
     Object.keys(o).forEach(key => {
       const ns = key === NONE_KEY ? [] : (kind ? aliasNames(kind, key) : [key]).map(kwNorm);
-      if(!ins.some(k => { const w = kwNorm(k.t); return ns.some(n => k.x ? n === w : n.includes(w)); })) delete o[key];
+      if(!ins.some(k => { const w = kwNorm(k.t); return ns.some(n => (k.x || k.o) ? n === w : n.includes(w)); })) delete o[key];
     });
   };
   kwOnly(artists, "a", "artist"); kwOnly(venues, "v", "venue"); kwOnly(tags, "t", "");
@@ -3557,7 +3568,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.48.6</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.49.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
