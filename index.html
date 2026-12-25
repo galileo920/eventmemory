@@ -3281,7 +3281,7 @@ function showMap(slot){
   loadGMaps().then(() => {
     if(jpMap || !mapEl.isConnected) return;
     mapEl.innerHTML = "";
-    jpMap = new google.maps.Map(mapEl, {center: {lat: 37, lng: 137.5}, zoom: 4, minZoom: 3, maxZoom: 18, gestureHandling: "greedy", disableDefaultUI: true, zoomControl: false, clickableIcons: false, keyboardShortcuts: false, restriction: {latLngBounds: {north: 52, south: 18, west: 115, east: 156}, strictBounds: false}});
+    jpMap = new google.maps.Map(mapEl, {center: {lat: 37, lng: 137.5}, zoom: 4, minZoom: 3, maxZoom: 21, gestureHandling: "greedy", disableDefaultUI: true, zoomControl: false, clickableIcons: false, keyboardShortcuts: false, restriction: {latLngBounds: {north: 52, south: 18, west: 115, east: 156}, strictBounds: false}});
     const b = new google.maps.LatLngBounds({lat: JP_BOUNDS[0][0], lng: JP_BOUNDS[0][1]}, {lat: JP_BOUNDS[1][0], lng: JP_BOUNDS[1][1]});
     if(mapCounts.get("沖縄県")) b.extend({lat: PREF_LL[46][0], lng: PREF_LL[46][1]});
     const home = () => jpMap.fitBounds(b, 18);
@@ -3694,7 +3694,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.53.3</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.53.4</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
