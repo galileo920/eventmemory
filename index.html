@@ -314,10 +314,10 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .pm-map .prefecture polygon,.pm-map .prefecture path{vector-effect:non-scaling-stroke}
 .pm-map .prefecture.sel{stroke:#d93025;stroke-width:2.2px;fill:#f6aea9}
 .pm-lab{font-size:12px;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke-linejoin:round}
-.pm-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+.pm-zoom{z-index:1000;position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
 .pm-zoom button{width:34px;height:34px;border-radius:10px;border:1px solid #d9dce6;background:#fff;color:#15171f;font:inherit;font-size:18px;line-height:1;padding:0}
 .pm-zoom button[data-z="all"]{font-size:12px}
-.pm-clear{position:absolute;left:8px;top:8px;border:1px solid #d9dce6;border-radius:10px;background:#fff;color:#15171f;font:inherit;font-size:12px;padding:8px 10px}
+.pm-clear{z-index:1000;position:absolute;left:8px;top:8px;border:1px solid #d9dce6;border-radius:10px;background:#fff;color:#15171f;font:inherit;font-size:12px;padding:8px 10px}
 .pm-credit{position:absolute;left:8px;bottom:4px;font-size:10px;color:#3f6478;pointer-events:none}
 .mapmode{display:flex;gap:8px;margin:0 0 8px}.mapmode button{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}.mapmode button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .cal-day{margin:14px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
@@ -3161,6 +3161,8 @@ const LIC_PIN = LIC_V.replace(/<path d="([^"]+)"\/>/, '<path class="ring" d="$1"
 const pinPie = gens => { const a = [...gens].sort((x, y) => GENRES.indexOf(x) - GENRES.indexOf(y)); return a.length < 2 ? gColor(a[0]) : `conic-gradient(${a.map((g, i) => `${gColor(g)} ${i * 100 / a.length}% ${(i + 1) * 100 / a.length}%`).join(",")})`; };
 function drawMarks(){
   if(!jpMap) return;
+  const clear = mapEl.querySelector(".pm-clear");
+  if(clear){ clear.hidden = !mapSel.length; clear.textContent = `選択を解除(${mapSel.length})`; }
   if(mapTouch.size){ mapDirty = true; return; } /* 指が触れている間はピンを作り直さず、離したあとに行う */
   mapDirty = false;
   mapMarks.forEach(m => m.setMap(null)); mapMarks = [];
@@ -3277,10 +3279,15 @@ function showMap(slot){
   loadGMaps().then(() => {
     if(jpMap || !mapEl.isConnected) return;
     mapEl.innerHTML = "";
-    jpMap = new google.maps.Map(mapEl, {center: {lat: 37, lng: 137.5}, zoom: 4, minZoom: 3, maxZoom: 18, gestureHandling: "greedy", disableDefaultUI: true, zoomControl: true, clickableIcons: false, keyboardShortcuts: false, restriction: {latLngBounds: {north: 52, south: 18, west: 115, east: 156}, strictBounds: false}});
+    jpMap = new google.maps.Map(mapEl, {center: {lat: 37, lng: 137.5}, zoom: 4, minZoom: 3, maxZoom: 18, gestureHandling: "greedy", disableDefaultUI: true, zoomControl: false, clickableIcons: false, keyboardShortcuts: false, restriction: {latLngBounds: {north: 52, south: 18, west: 115, east: 156}, strictBounds: false}});
     const b = new google.maps.LatLngBounds({lat: JP_BOUNDS[0][0], lng: JP_BOUNDS[0][1]}, {lat: JP_BOUNDS[1][0], lng: JP_BOUNDS[1][1]});
     if(mapCounts.get("沖縄県")) b.extend({lat: PREF_LL[46][0], lng: PREF_LL[46][1]});
-    jpMap.fitBounds(b, 18);
+    const home = () => jpMap.fitBounds(b, 18);
+    home();
+    /* ボタンは都道府県の地図と同じ見た目・位置 */
+    mapEl.insertAdjacentHTML("beforeend", `<div class="pm-zoom"><button type="button" data-z="in" aria-label="拡大">+</button><button type="button" data-z="out" aria-label="縮小">−</button><button type="button" data-z="all" aria-label="全体表示">全</button></div><button type="button" class="pm-clear" hidden></button>`);
+    mapEl.querySelectorAll("[data-z]").forEach(x => x.onclick = () => { if(x.dataset.z === "all") home(); else jpMap.setZoom(jpMap.getZoom() + (x.dataset.z === "in" ? 1 : -1)); });
+    mapEl.querySelector(".pm-clear").onclick = () => { mapSel = []; fillMap(mapRowsNow); };
     jpMap.addListener("idle", drawMarks); /* ピンのまとめ直しは、地図の動きが落ち着いてから */
     google.maps.event.addListenerOnce(jpMap, "idle", drawMarks);
     drawMarks();
@@ -3685,7 +3692,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.53.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.53.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
