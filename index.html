@@ -2874,11 +2874,13 @@ iconImg.src = ICON_SRC;
 /* ---------- ツアー・1部2部のまとめ表示 ---------- */
 /* 公演名から「1部」「昼の部」「Day1」などを除いた名前が同じイベントを、1つにまとめる(間が180日以上あくものは別扱い) */
 const grpOpen = new Set();
-const PART_RE = /[\(（\[【〔]?\s*(?:第\s*)?[0-9一二三四]\s*(?:部|回目?公演|公演目|日目|stage|st)\s*[\)）\]】〕]?|[\(（\[【〔]?\s*(?:昼|夜|午前|午後|朝)\s*の?\s*(?:部|公演)\s*[\)）\]】〕]?|マチネ|ソワレ|matinee|soir[eé]e|[\(（\[【〔]?\s*day\s*[0-9一二三四]\s*[\)）\]】〕]?|[\(（\[【〔]?\s*(?:part|vol\.?)\s*[0-9]\s*[\)）\]】〕]?/gi;
+const PART_RE = /[\(（\[【〔<〈《]?\s*(?:第\s*)?[0-9一二三四]\s*(?:部|回目?公演|公演目|日目|stage|st)\s*[\)）\]】〕>〉》]?|[\(（\[【〔<〈《]?\s*(?:昼|夜|午前|午後|朝)\s*の?\s*(?:部|公演)\s*[\)）\]】〕>〉》]?|マチネ|ソワレ|matinee|soir[eé]e|[\(（\[【〔<〈《]?\s*day\s*[0-9一二三四]\s*[\)）\]】〕>〉》]?|[\(（\[【〔<〈《]?\s*(?:part|vol\.?)\s*[0-9]\s*[\)）\]】〕>〉》]?/gi;
 const grpBase = t => String(t || "").normalize("NFKC").replace(PART_RE, " ").replace(/\s+/g, " ").replace(/^[\s\-–—/・:：|｜~〜,，、]+|[\s\-–—/・:：|｜~〜,，、]+$/g, "");
 /* 表示用のツアー名を作るための版。末尾の「〜」「-」などは削らず残す(閉じの記号が消えるのを防ぐ) */
 const grpBaseKeep = t => String(t || "").normalize("NFKC").replace(/~/g, "〜").replace(PART_RE, " ").replace(/\s+/g, " ").replace(/^[\s\-–—/・:：|｜,，、]+/, "").replace(/[\s/・:：|｜,，、]+$/, "");
 const grpKey = t => grpBase(t).toLowerCase().replace(/[\s\-–—/・:：|｜~〜,，、.!！?？'’"“”]+/g, "");
+/* 公演名の、記号を除いてn文字目の区切りが英数字の単語の途中かどうか(「SHiT」と「SHiTiNG」のような別の名前をまとめないため) */
+const midWord = (t, n) => { const s = grpBase(t).toLowerCase(); let i = 0; for(let c = 0; i < s.length && c < n; i++) if(grpKey(s[i])) c++; return /[a-z0-9]/.test(s[i - 1] || "") && /[a-z0-9]/.test(s[i] || ""); };
 const dayNum = d => { const p = dateParts(d); return p ? Date.UTC(+p.y, +p.m - 1, +p.d) / 864e5 : null; };
 function groupItems(rows0){
   const rows = rows0.filter(l => !gCfg(genreOf(l)).noGroup); /* 「まとめない」にしたジャンルは、そのまま出す */
@@ -2914,7 +2916,7 @@ function groupItems(rows0){
     for(let i = 0; i < arr.length; i++) for(let k = i + 1; k < arr.length; k++){
       if(dayNum(arr[k].date) - dayNum(arr[i].date) > 180) break;
       const x = keyOf.get(arr[i].id), y = keyOf.get(arr[k].id), sh = x.length <= y.length ? x : y, lo = x.length <= y.length ? y : x;
-      if(sh.length >= 8 && lo.startsWith(sh)) join(arr[i], arr[k]);
+      if(sh.length >= 8 && lo.startsWith(sh) && !midWord(x.length <= y.length ? arr[k].title : arr[i].title, sh.length)) join(arr[i], arr[k]);
     }
   }
   const gs = new Map(); rows.forEach(l => { const r = find(l.id); (gs.get(r) || gs.set(r, []).get(r)).push(l); });
@@ -2923,8 +2925,8 @@ function groupItems(rows0){
     if(mem.length < 2) return;
     const old = mem.slice().sort(byDate)[0]; /* 日付がいちばん古いもの。まとめたカードは、この位置に出す */
     const bases = mem.map(l => grpBaseKeep(l.title)); let p = bases[0]; bases.forEach(b => { let n = 0; while(n < p.length && n < b.length && p[n] === b[n]) n++; p = p.slice(0, n); });
-    const SEP = /[\s「『（(\[【〈《/:：・|｜,，、]+$/g, MK = "[~〜～\\-–—―]";
-    p = p.replace(/[(（][^)）]*$/, "").replace(SEP, "");
+    const SEP = /[\s「『（(\[【〈《</:：・|｜,，、]+$/g, MK = "[~〜～\\-–—―]";
+    p = p.replace(/[(（<〈《][^)）>〉》]*$/, "").replace(SEP, "");
     /* 末尾の記号(〜 - – — など)は、「空白+記号」で始まる開きが前にあり、直前が文字(空白でない)のときだけ残す。それ以外は削る */
     if(new RegExp(MK + "$").test(p)){ const body = p.replace(new RegExp(MK + "+$"), ""); if(!(body && !/\s$/.test(body) && new RegExp("(^|\\s)" + MK + "+\\S").test(body))) p = body.replace(SEP, ""); }
     info.set(r, {id: "g:" + old.id, mem, anchor: old, title: p.length >= 4 ? p : (bases.find(Boolean) || mem[0].title)});
@@ -3692,7 +3694,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.53.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.53.3</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
