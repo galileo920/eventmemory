@@ -1743,6 +1743,24 @@ async function searchArtists(q){
   }
   return {artist: (j.results && j.results.artist) || [], note: j.note || "", sources: j.sources || []};
 }
+/* キーワードからイベントの候補を探す(検索サーバーがTavilyで検索し、Geminiで抽出する) */
+async function searchEvents(keywords){
+  const {searchKey, model} = getSet();
+  let r;
+  try {
+    r = await fetch(SEARCH_URL, {method: "POST", headers: {"content-type": "application/json", "x-search-key": searchKey || "", ...geminiHdr()}, body: JSON.stringify({mode: "events", keywords, genres: GENRES, knownTags: knownTags(), model: model || DEFAULT_MODEL})});
+  } catch(e){ throw Object.assign(new Error("network"), {code: "network"}); }
+  let j = null;
+  try { j = await r.json(); } catch(e){}
+  if(!r.ok || !j){
+    const c = j && j.code;
+    if(c === "bad_passphrase") throw Object.assign(new Error(c), {code: c});
+    const msg = c === "missing_passphrase" ? "検索サーバーにパスワードが登録されていません。" : c === "gemini_rate_limited" ? "Geminiの利用回数の上限に達しました。少し待ってからお試しください。" : ((j && j.error) || `検索に失敗しました(${r.status})。`);
+    const detail = j && j.detail ? `(${String(j.detail).replace(/\s+/g, " ").slice(0, 200)})` : "";
+    throw Object.assign(new Error(msg + detail), {code: "search"});
+  }
+  return {events: Array.isArray(j.events) ? j.events : [], note: j.note || "", sources: j.sources || []};
+}
 /* 候補の下に出す、検索の参照元(http(s)のURLだけ) */
 function sourcesHtml(list){
   const ok = (Array.isArray(list) ? list : []).filter(x => x && /^https?:\/\//.test(x.url)).slice(0, 8);
@@ -3747,7 +3765,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.54.3</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.55.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -4170,7 +4188,14 @@ function openForm(existing){
       <div class="status" id="stSite"></div>
       <div class="hint">イベントの公式ページや販売ページのURLから、イベント名・出演者・日付・会場などを読み取ります。入力済みの項目は変わりません。</div>
     </div>
-    ${photoCardHtml()}
+    ${existing ? "" : `<div class="card">
+      <h2>キーワードから自動入力</h2>${getSet().searchKey ? `
+      <div class="cw"><input id="kwIn" enterkeyhint="search" autocomplete="off" aria-label="キーワード" placeholder="例: イベント名 2025 会場名"><button type="button" class="cx" data-clr="kwIn" aria-label="クリア">×</button></div>
+      <button type="button" class="btn" id="kwGo">検索して候補を出す</button>
+      <div class="status" id="stKw"></div>
+      <div id="kwRes"></div>
+      <div class="hint">キーワードをスペースで区切って入力します。候補を1件選ぶと、イベント名・日付・会場・席種・チケット代・タグなどを入れます。入力済みの項目は変わりません。出演者は、下の「検索して候補を出す」で追加してください。</div>` : `<div class="hint">キーワードから検索するには、設定タブで検索パスワードを入力してください。</div>`}
+    </div>`}
     <div class="card">
       <label>イベント名</label><div class="cw"><textarea id="f_title" placeholder=" " style="min-height:110px">${v("title")}</textarea><button type="button" class="cx" data-clr="f_title" aria-label="クリア">×</button></div>
       <div class="row3">
@@ -4203,6 +4228,7 @@ function openForm(existing){
       <div class="lh"><label for="f_tags">タグ</label></div><div class="cw"><input id="f_tags" placeholder=" " autocomplete="off" value="${esc(tagsOf(l).join("、"))}"><button type="button" class="cx" data-clr="f_tags" aria-label="クリア">×</button></div>
       <div class="hint">ジャンルより細かい属性を、「、」で区切って複数入力できます(例: バンド、アイドル)</div>
     </div>
+    ${photoCardHtml()}
     ${existing ? `<button class="btn danger" id="del">削除</button>` : ""}
     <div class="bbar"><div class="bbar-in"><button class="btn sec" id="cancel">キャンセル</button><button class="btn" id="save">${existing ? "保存" : "登録"}</button></div></div>
   `;
@@ -4314,6 +4340,60 @@ function openForm(existing){
     } catch(err){ sst.className = "status err"; sst.textContent = fetchErr(err); }
     btn.disabled = false;
   };
+  if($("#kwGo")){
+    const kw = $("#kwIn"), go_ = $("#kwGo"), res = $("#kwRes"), sst = $("#stKw");
+    let busy = false;
+    const sync = () => { go_.disabled = busy || !kw.value.trim(); };
+    kw.addEventListener("input", sync); sync();
+    kw.addEventListener("keydown", e => { if(e.key === "Enter" && !e.isComposing){ e.preventDefault(); kw.blur(); if(!go_.disabled) go_.click(); } });
+    const str = v => String(v == null ? "" : v).trim();
+    const ticketsOf = x => {
+      const seen = new Set();
+      return (Array.isArray(x.tickets) ? x.tickets : []).map(t => {
+        const m = /\d+/.exec(str(t && t.price).normalize("NFKC").replace(/,/g, ""));
+        return {seatType: str(t && t.seatType), price: m ? m[0] : ""};
+      }).filter(t => { const k = t.seatType + "|" + t.price; if(k === "|" || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 20);
+    };
+    const applyTicket = t => applyResult({seatType: t.seatType, price: t.price});
+    const showTickets = tk => {
+      res.innerHTML = `<div class="card" style="margin-top:10px"><b>席種と金額</b><div class="hint">自分の席を1件選んでください。分からないときは、選ばずにそのままで構いません。</div>${tk.map((t, i) => `<label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px"><input type="radio" name="kwt" value="${i}" style="width:auto;margin:3px 0 0;flex:none"><span style="min-width:0;overflow-wrap:anywhere;font-size:14px;color:var(--ink)">${esc(t.seatType || "席種の記載なし")}<small style="display:block;color:var(--sub)">${t.price ? esc(Number(t.price).toLocaleString("ja-JP")) + "円" : "金額の記載なし"}</small></span></label>`).join("")}<button type="button" class="btn sec" id="kwTk">選んだ席種を反映</button></div>`;
+      $("#kwTk").onclick = () => {
+        const c = res.querySelector("input[name=kwt]:checked");
+        if(!c){ sst.className = "status err"; sst.textContent = "席種を1件選んでください。"; return; }
+        applyTicket(tk[Number(c.value)]);
+        res.innerHTML = ""; sst.className = "status ok"; sst.textContent = "反映しました。内容を確認してから保存してください。";
+      };
+      res.scrollIntoView({block: "nearest"});
+    };
+    const showEvents = (list, sources) => {
+      res.innerHTML = `<div class="card" style="margin-top:10px"><b>候補</b><div class="hint">検索結果から読み取った候補です。1件選んでください。</div>${list.map((x, i) => { const d = normDT(x); return `<label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px"><input type="radio" name="kwc" value="${i}" style="width:auto;margin:3px 0 0;flex:none"${list.length === 1 ? " checked" : ""}><span style="min-width:0;overflow-wrap:anywhere;font-size:14px;color:var(--ink)">${esc(x.title)}<small style="display:block;color:var(--sub)">${esc([d.date ? fmtDate(d.date) : "日付不明", [d.open ? "開場 " + d.open : "", d.start ? "開演 " + d.start : ""].filter(Boolean).join(" "), str(x.venue)].filter(Boolean).join(" "))}</small></span></label>`; }).join("")}<button type="button" class="btn sec" id="kwAdd">選んだ候補を反映</button>${sourcesHtml(sources)}</div>`;
+      $("#kwAdd").onclick = () => {
+        const c = res.querySelector("input[name=kwc]:checked");
+        if(!c){ sst.className = "status err"; sst.textContent = "候補を1件選んでください。"; return; }
+        const x = list[Number(c.value)];
+        const bad = applyResult({genre: x.genre, title: x.title, date: x.date, open: x.open, start: x.start, venue: x.venue, pref: x.pref, tags: x.tags});
+        if(window.__inferPref) window.__inferPref();
+        res.innerHTML = "";
+        /* 席種・チケット代: 1種類ならそのまま入れ、複数あるときは選んでもらう */
+        const tk = ticketsOf(x);
+        if(tk.length === 1) applyTicket(tk[0]);
+        else if(tk.length > 1 && !($("#f_seatType").value.trim() && $("#f_price").value.trim())) showTickets(tk);
+        sst.className = bad.length ? "status err" : "status ok"; sst.textContent = "反映しました。内容を確認してから保存してください。" + (bad.length ? `${bad.join("・")}は読み取れなかったため、入力してください。` : "");
+      };
+    };
+    go_.onclick = async () => {
+      const words = kw.value.replace(/[\s　]+/g, " ").trim();
+      if(!words) return;
+      busy = true; sync(); res.innerHTML = ""; sst.className = "status"; sst.textContent = "検索しています…(数十秒かかることがあります)";
+      try {
+        const j = await searchEvents(words);
+        const list = j.events.filter(x => x && str(x.title)).slice(0, 5);
+        if(!list.length){ sst.className = "status err"; sst.textContent = "候補が見つかりませんでした。キーワードを変えてお試しください。" + str(j.note).slice(0, 300); }
+        else { showEvents(list, j.sources); sst.className = "status"; sst.textContent = "候補を表示しました。" + str(j.note).slice(0, 300); }
+      } catch(err){ sst.className = "status err"; sst.textContent = fetchErr(err); }
+      busy = false; sync();
+    };
+  }
   if($("#artSearch")){
     $("#artSearch").onclick = e => {
       const c = ctxNow();
