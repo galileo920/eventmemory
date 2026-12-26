@@ -434,6 +434,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .vmn small{display:block;font-size:12px;color:var(--sub)}
 .vms{flex:none;font-size:12px;color:var(--sub)}.vms.ok{color:var(--ok)}.vms.warn{color:var(--danger)}
 .vmedit{padding:10px 0 14px;border-bottom:1px solid var(--line)}
+.vmlist.vmscroll:not(:has(.vmedit)){max-height:470px;overflow-y:auto}
 .jp-map.vm-map{height:280px}
 .alrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .alk{flex:none;font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
@@ -959,7 +960,7 @@ function bindAliasCard(rerender){
 /* 会場名の一覧は、登録済みのイベントから作る。同じ会場名は都道府県が違っても1つ。改名の紐付けがある名前は、
    「紐付けを適用する」の切り替えに関係なく、常に1つの会場(現在の名前)にまとめる */
 const VM_LS = "livelog_venues_v1";
-let venueMaster = {}, vmOpen = "", vmDraft = null, vmOnlyNone = false, vmPickOn = false, vmPref = "", vmQ = "";
+let venueMaster = {}, vmOpen = "", vmDraft = null, vmOnlyNone = false, vmPref = "", vmQ = "", vmTop = 0;
 const vmNum = v => v === "" || v === null || v === undefined || !isFinite(+v) ? null : +v;
 const vmClean = list => { const o = {}; (Array.isArray(list) ? list : []).forEach(v => { if(!v) return; const name = wfix(String(v.name || "").trim()), addr = String(v.addr || "").trim(); let lat = vmNum(v.lat), lng = vmNum(v.lng); if(lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) lat = lng = null; if(name && (addr || lat !== null)) o[name] = {addr, lat, lng}; }); return o; };
 const venueList = () => Object.keys(venueMaster).map(name => ({name, addr: venueMaster[name].addr}));
@@ -997,9 +998,9 @@ function vmParseLL(s){
   return lat >= 20 && lat <= 46 && lng >= 122 && lng <= 154 ? {lat, lng} : null;
 }
 /* 位置情報の状態(Place IDと緯度・経度は、一覧の地図と同じ保存先 gpCache で管理する。30日で削除対象) */
-const vmState = key => { const c = gpCache[key]; return gpFresh(c) ? ["位置情報取得済み", "ok"] : c && Object.keys(c).length ? ["再取得が必要", "warn"] : ["未取得", ""]; };
+const vmState = key => { const c = gpCache[key], addr = !!(venueInfo(key) || {}).addr; return gpFresh(c) ? [addr ? "住所・位置情報取得済み" : "位置情報取得済み", "ok"] : c && Object.keys(c).length ? ["再取得が必要", "warn"] : [addr ? "住所取得済み" : "未取得", ""]; };
 const gpDay = t => { const d = new Date(t + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
-function vmPosText(key){ const c = gpCache[key], [label] = vmState(key); return "位置情報: " + label.replace("位置情報", "") + (gpFresh(c) ? `(${gpDay(c.at)}取得・${gpDay(c.at + GP_TTL)}まで)` : ""); }
+function vmPosText(key){ const c = gpCache[key], label = gpFresh(c) ? "取得済み" : c && Object.keys(c).length ? "再取得が必要" : "未取得"; return "位置情報: " + label + (gpFresh(c) ? `(${gpDay(c.at)}取得・${gpDay(c.at + GP_TTL)}まで)` : ""); }
 function vmEditHtml(info, d){
   return `<div class="vmedit">
       <button type="button" class="btn sec" id="vmByName" style="margin-top:0">位置情報を取得</button>
@@ -1007,8 +1008,7 @@ function vmEditHtml(info, d){
       <div class="hint" id="vmPos" style="margin-top:6px">${esc(vmPosText(vmOpen))}</div>
       <div class="hint" style="margin-top:4px">「位置情報を取得」を押すと、会場名をGoogleの検索と、検索サーバー(eventmemory-search)に送り、位置情報(Place IDと緯度・経度)を取得して端末に30日間保存します。住所が未登録のときは、Webの検索結果から住所も取得するため、誤りがないか確認してから保存してください。</div>
       <button type="button" class="btn sec" id="vmByAddr">住所で指定</button>
-      <button type="button" class="btn sec" id="vmPickBtn">${vmPickOn ? "地図を閉じる" : "地図で確認"}</button>
-      ${vmPickOn ? `<div class="hint" style="margin:8px 0 4px">取得した位置(なければ住所、会場名)をGoogleマップで確認できます。「位置情報を取得」「住所で指定」を押すと、地図も更新されます。</div><div id="vmSlot"></div>` : ""}
+      <div class="hint" style="margin:8px 0 4px">取得した位置(なければ住所、会場名)をGoogleマップで確認できます。「位置情報を取得」「住所で指定」を押すと、地図も更新されます。</div><div id="vmSlot"></div>
       <div class="status" id="vmSt"></div>
       <button type="button" class="btn" id="vmSave">保存</button>
       ${info || gpCache[vmOpen] ? `<button type="button" class="btn danger" id="vmDel">住所と位置情報を削除</button>` : ""}
@@ -1035,7 +1035,7 @@ function venueCardHtml(){
     </div>
     <label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:15px;color:var(--ink)"><input type="checkbox" id="vmNone" style="width:22px;height:22px;flex:none;margin:0"${vmOnlyNone ? " checked" : ""}><span>位置情報の取得が必要なものだけ表示</span></label>
     <div class="hint" style="margin:0 0 4px">位置情報取得済み ${done} ／ 全${rows.length}会場${filtered || vmOnlyNone ? ` ／ 表示 ${shown.length}会場` : ""}</div>
-    <div class="vmlist">${shown.length ? shown.map(row).join("") : `<div class="hint">${!rows.length ? "会場の入ったイベントがありません。" : filtered ? "該当する会場はありません。" : "取得が必要な会場はありません。"}</div>`}</div>
+    <div class="vmlist${shown.length >= 10 ? " vmscroll" : ""}">${shown.length ? shown.map(row).join("") : `<div class="hint">${!rows.length ? "会場の入ったイベントがありません。" : filtered ? "該当する会場はありません。" : "取得が必要な会場はありません。"}</div>`}</div>
   </div>`;
 }
 /* 緯度・経度は、eventmemory-map(Worker)がGoogleのPlaces APIで取得する。取得した緯度・経度は、保存期限(30日)に合わせて30日だけ端末に残し、
@@ -1116,32 +1116,43 @@ function bindVenueCard(rerender){
   /* 開閉や保存で作り直しても、押した行が画面の同じ位置に残るようにする */
   const keep = (name, fn) => { const find = () => [...document.querySelectorAll("#app .vmrow")].find(x => x.dataset.vm === name); const a = find(), top = a ? a.getBoundingClientRect().top : null; fn(); rerender(); queueMicrotask(() => { const b = find(); if(b && top !== null) SC.scrollBy(0, b.getBoundingClientRect().top - top); }); }; /* 画面名(設定)は描画の直後に足されるので、足されたあとに位置を合わせる */
   const msg = (cls, text) => { const s = $("#vmSt"); if(s){ s.className = "status " + cls; s.textContent = text; } };
-  $("#vmPref").onchange = e => { vmPref = e.target.value; vmOpen = ""; vmDraft = null; vmPickOn = false; rerender(); };
+  $("#vmPref").onchange = e => { vmPref = e.target.value; vmTop = 0; vmOpen = ""; vmDraft = null; rerender(); };
   { let t = 0; const q = $("#vmQ"); /* 入力のたびに一覧を作り直す。変換中は待ち、作り直したあとも入力欄の続きから打てるようにする */
     q.oninput = e => { vmQ = q.value; if(e.isComposing) return; clearTimeout(t); t = setTimeout(go, 300); };
     q.addEventListener("compositionend", () => { vmQ = q.value; clearTimeout(t); t = setTimeout(go, 300); });
-    function go(){ vmOpen = ""; vmDraft = null; vmPickOn = false; rerender(); const n = $("#vmQ"); if(n){ n.focus(); const l = n.value.length; try { n.setSelectionRange(l, l); } catch(e){} } } }
-  $("#vmNone").onchange = e => { vmOnlyNone = e.target.checked; vmOpen = ""; vmDraft = null; vmPickOn = false; rerender(); };
+    function go(){ vmTop = 0; vmOpen = ""; vmDraft = null; rerender(); const n = $("#vmQ"); if(n){ n.focus(); const l = n.value.length; try { n.setSelectionRange(l, l); } catch(e){} } } }
+  $("#vmNone").onchange = e => { vmOnlyNone = e.target.checked; vmTop = 0; vmOpen = ""; vmDraft = null; rerender(); };
   /* 設定の大項目と同じ対応: 画面は作り直さず、開閉だけを切り替えて、1回だけスクロールする(作り直してから位置を何度も直すと、iPhoneでずれた) */
   document.querySelectorAll("#app .vmrow").forEach(b => b.onclick = () => {
     const name = b.dataset.vm, prev = vmOpen, opening = prev !== name;
+    const box = b.closest(".vmlist"); if(!box.querySelector(".vmedit")) vmTop = box.scrollTop;
     document.querySelectorAll("#app .vmedit").forEach(x => x.remove());
     const old = document.querySelector('#app .vmrow[aria-expanded="true"]');
     if(old) old.setAttribute("aria-expanded", "false");
-    vmPickOn = false; vmOpen = ""; vmDraft = null;
+    vmOpen = ""; vmDraft = null;
     if(old && vmOnlyNone && vmState(prev)[1] === "ok"){ old.remove(); if(!document.querySelector("#app .vmrow")) return rerender(); } /* 未登録だけ表示のときは、登録済みになった行を閉じたら外す */
-    if(!opening) return; /* 閉じたときは位置を変えない */
+    if(!opening){ /* 閉じたら、リストの枠を開く前の位置に戻し、閉じた行が見えるようにする */
+      box.scrollTop = vmTop;
+      if(b.isConnected){
+        let r = b.getBoundingClientRect(); const br = box.getBoundingClientRect();
+        if(box.classList.contains("vmscroll") && (r.top < br.top || r.bottom > br.bottom)) box.scrollTop += r.top - br.top;
+        if(b.getBoundingClientRect().top < SC.getBoundingClientRect().top) scrollUnderHeader(box.classList.contains("vmscroll") ? box : b);
+      }
+      return;
+    }
     const i = venueInfo(name); vmOpen = name; vmDraft = {addr: i ? i.addr : ""};
     b.setAttribute("aria-expanded", "true");
     b.insertAdjacentHTML("afterend", vmEditHtml(i, vmDraft));
     bindEdit();
     scrollUnderHeader(b);
   });
+  { const l = document.querySelector("#app .vmlist"); if(l){ l.scrollTop = vmTop; l.addEventListener("scroll", () => { if(!l.querySelector(".vmedit")) vmTop = l.scrollTop; }, {passive: true}); } }
   bindEdit();
-  if(vmPickOn && !GH.busy) vmShowPick();
   function bindEdit(){
   if(!$("#vmSave")) return;
   $("#vmAddr").addEventListener("input", e => { vmDraft.addr = e.target.value; });
+  $("#vmAddr").addEventListener("change", () => { vmShowPick(); });
+  if(!GH.busy) vmShowPick();
   $("#vmByName").onclick = async e => {
     const b = e.currentTarget, name = vmOpen, no = ++vmTapNo, stale = () => no !== vmTapNo || vmOpen !== name || !vmDraft || !$("#vmAddr");
     b.disabled = true; msg("", "会場名から位置を探しています…");
@@ -1162,7 +1173,7 @@ function bindVenueCard(rerender){
     }
     b.disabled = false;
     msg(notes.some(x => x.includes(": ") || x.includes("見つかりません")) ? "err" : "ok", notes.join(" ") + (notes.some(x => x.includes("住所を入れ")) ? "住所を確認して保存してください。" : ""));
-    if(vmPickOn) keep(name, () => {});
+    vmShowPick();
   };
   $("#vmByAddr").onclick = async e => {
     const b = e.currentTarget, name = vmOpen, addr = $("#vmAddr").value.trim();
@@ -1174,17 +1185,16 @@ function bindVenueCard(rerender){
       if(vmOpen !== name || !vmDraft || !$("#vmAddr")) return;
       const ps = $("#vmPos"); if(ps) ps.textContent = vmPosText(name);
       msg("ok", "住所から位置情報を取得しました。");
-      if(vmPickOn) keep(name, () => {});
+      vmShowPick();
     } catch(err){ if(vmOpen === name) msg("err", err.message); }
     finally { b.disabled = false; }
   };
-  $("#vmPickBtn").onclick = () => keep(vmOpen, () => { vmPickOn = !vmPickOn; });
   $("#vmSave").onclick = async () => {
     const name = vmOpen, addr = $("#vmAddr").value.trim();
     if(!addr) return msg("err", "住所を入力してください。");
     vmGroup(name).forEach(n => delete venueMaster[n]); venueMaster[name] = {addr, lat: null, lng: null};
     const ok = await saveVenues();
-    keep(name, () => { vmOpen = ""; vmDraft = null; vmPickOn = false; });
+    keep(name, () => { vmOpen = ""; vmDraft = null; });
     showToast(ok ? "会場を保存しました" : "保存先に保存できませんでした");
   };
   if($("#vmDel")) $("#vmDel").onclick = async () => {
@@ -3730,7 +3740,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.54.1</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.54.2</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3774,7 +3784,7 @@ function renderSettings(){
   $("#import").addEventListener("input", importJSON);
   $("#wipe").onclick = async () => {
     if(!confirm("全てのイベントを削除します。元に戻せません。よろしいですか?")) return;
-    await dbClear(); setAliases({}); await saveAliases(); setVenues([]); await saveVenues(); vmOpen = ""; vmDraft = null; vmPickOn = false; await refresh(); render(); setDataMsg("ok", "全データを削除しました。", "#wst");
+    await dbClear(); setAliases({}); await saveAliases(); setVenues([]); await saveVenues(); vmOpen = ""; vmDraft = null; await refresh(); render(); setDataMsg("ok", "全データを削除しました。", "#wst");
   };
 }
 
