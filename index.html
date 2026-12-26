@@ -2640,19 +2640,26 @@ function openBulkEdit(){
 function qCands(typed){
   const t = kwNorm(typed); if(!t) return [];
   const base = filtered();
-  const defs = [{t: "イベント名", get: l => l.title ? [String(l.title).trim()] : []}, {t: "出演者", get: l => artistsOf(l)}, {t: "会場", get: l => venueNamesOf(l)}, {t: "タグ", get: l => tagsOf(l)}];
+  const defs = [{t: "イベント名", get: l => l.title ? [String(l.title).trim()] : []}, {t: "出演者", f: "a", get: l => artistsOf(l)}, {t: "会場", f: "v", get: l => venueNamesOf(l)}, {t: "タグ", f: "t", get: l => tagsOf(l)}];
   return defs.map(d => {
     const m = new Map(); base.forEach(l => new Set(d.get(l)).forEach(n => { if(n) m.set(n, (m.get(n) || 0) + 1); }));
     const items = topCands([...m].filter(([n]) => { const x = kwNorm(n); return x.includes(t); })
       .sort((a, b) => (kwNorm(b[0]).startsWith(t) - kwNorm(a[0]).startsWith(t)) || b[1] - a[1] || a[0].localeCompare(b[0], "ja")), 3, ([n]) => kwNorm(n) === t).map(([n]) => n);
-    return {t: d.t, items};
+    return {t: d.t, f: d.f, items};
   }).filter(g => g.items.length);
 }
 function qShowSugg(box, typed){
   if(suggDismissed && suggDismissed === document.querySelector("#q")) return;
   const g = qCands(typed); let n = 0;
-  box._c = g.flatMap(x => x.items);
+  box._c = g.flatMap(x => x.items.map(v => ({v, f: x.f})));
   box.innerHTML = g.map(x => `<div class="qsh">${x.t}</div>` + x.items.map(it => `<button type="button" data-qi="${n++}">${esc(it)}</button>`).join("")).join("");
+}
+/* 出演者・会場・タグの候補を選んだら、検索語ではなく絞り込みの「一致」に追加し、検索ボックスは空にする(イベント名は絞り込みの項目がないので検索語のまま) */
+function qPick(f, t){
+  if(!fKw.some(k => k.f === f && k.m === "in" && k.x && kwNorm(k.t) === kwNorm(t))) fKw.push({f, m: "in", t, x: true});
+  qLinked = false; query = "";
+  const qi = $("#q"); if(qi){ qi.value = ""; qi.blur(); }
+  render();
 }
 function renderList(){
   $("#fab").style.display = bulk ? "none" : ""; document.querySelector(".tabbar").hidden = bulk;
@@ -2680,13 +2687,13 @@ function renderList(){
   qi.addEventListener("input", e => { if(e.isComposing && qi.value !== "") return; onQuery(qi.value); });
   qi.addEventListener("change", () => { if(qi.value !== query) onQuery(qi.value); });
   qi.addEventListener("blur", () => { if(qi.value !== query) onQuery(qi.value); }); /* 検索語と入力欄がずれたまま残らないよう、フォーカスが外れたときにも合わせる */
-  { /* 候補: 変換中も出す。候補を押すと、その文字を検索ボックスに入れて検索 */
+  { /* 候補: 変換中も出す。出演者・会場・タグの候補は「一致」の絞り込みに、イベント名の候補は検索ボックスに入れて検索 */
     const qb = $("#qsug"), upd = () => qShowSugg(qb, qi.value);
     qi.addEventListener("input", upd);
     qi.addEventListener("focus", upd);
     /* キーボードを閉じても(フォーカスが外れても)候補は残す。閉じるのは、候補を選んだとき・文字を消したとき・検索欄の外を押したとき */
     qb.addEventListener("pointerdown", e => e.preventDefault()); /* 候補を押しても、入力欄のフォーカスは外さない */
-    qb.addEventListener("click", e => { const b = e.target.closest("[data-qi]"); if(!b) return; e.preventDefault(); const v = qb._c && qb._c[Number(b.dataset.qi)]; if(v == null) return; qi.value = v; qb.innerHTML = ""; onQuery(v); qi.blur(); });
+    qb.addEventListener("click", e => { const b = e.target.closest("[data-qi]"); if(!b) return; e.preventDefault(); const c = qb._c && qb._c[Number(b.dataset.qi)]; if(!c) return; qb.innerHTML = ""; if(c.f){ qPick(c.f, c.v); return; } qi.value = c.v; onQuery(c.v); qi.blur(); });
   }
 }
 /* 候補が出ているときに欄の外を押したら、候補を閉じるだけにする(押した先は反応させない)。スクロールでは閉じない。
@@ -3740,7 +3747,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.54.2</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.54.3</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
