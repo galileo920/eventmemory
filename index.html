@@ -294,6 +294,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .jp-msg{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;text-align:center;font-size:12px;color:var(--sub)}
 /* 会場表示のピン。色はジャンルの数だけ均等に分ける */
 .jp-pin{--pc:#000}
+.jp-pin .vlab{position:absolute;font-size:11px;font-weight:500;line-height:14px;white-space:pre;color:#15171f;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 3px #fff}
 .jp-pin .dot,.jp-pin .pinbox{display:block;position:relative}
 .jp-pin .dot{width:100%;height:100%}
 .jp-pin .pinbox{width:42px;height:42px}
@@ -3109,7 +3110,7 @@ function pinClass(){
     onAdd(){
       const o = this.o, el = document.createElement("div");
       el.className = o.cls; el.style.cssText = `position:absolute;width:${o.d}px;height:${o.d}px;cursor:pointer;z-index:${o.z};--pc:${o.color}`;
-      el.innerHTML = o.icon ? `<span class="pinbox">${LIC_PIN}<i class="pie"></i><b>${o.n}</b></span>` : `<span class="dot"><i class="pie"></i><b>${o.n}</b></span>`; /* 1件でも数字を出す */ el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
+      el.innerHTML = o.icon ? `<span class="pinbox">${LIC_PIN}<i class="pie"></i><b>${o.n}</b></span>` : `<span class="dot"><i class="pie"></i><b>${o.n}</b></span>`; /* 1件でも数字を出す */ if(o.name) el.insertAdjacentHTML("beforeend", o.name); el.title = o.title; el.setAttribute("role", "button"); el.setAttribute("aria-label", o.title);
       el.onclick = ev => { ev.stopPropagation(); o.click(); };
       this.el = el; this.getPanes().overlayMouseTarget.appendChild(el);
     }
@@ -3161,6 +3162,38 @@ async function startVenueFetch(){
 const LIC_PIN = LIC_V.replace(/<path d="([^"]+)"\/>/, '<path class="ring" d="$1"/><path d="$1"/>');
 /* ピンの色。複数のジャンルは、ジャンルの並び順に時計回りで均等に分ける */
 const pinPie = gens => { const a = [...gens].sort((x, y) => GENRES.indexOf(x) - GENRES.indexOf(y)); return a.length < 2 ? gColor(a[0]) : `conic-gradient(${a.map((g, i) => `${gColor(g)} ${i * 100 / a.length}% ${(i + 1) * 100 / a.length}%`).join(",")})`; };
+/* 会場ピンの会場名。下→右→左→上の順に空いている場所へ置き、どこも空いていなければ出さない(拡大すると出る)。件数の多い会場から決める */
+const vlCtx = document.createElement("canvas").getContext("2d");
+function vlLines(name){
+  const out = []; let s = name;
+  while(s.length > 12){
+    let k = s.lastIndexOf(" ", 12);
+    if(k < 4) k = Math.min(12, Math.ceil(s.length / Math.ceil(s.length / 12)));
+    out.push(s.slice(0, k).trim()); s = s.slice(k).trim();
+  }
+  if(s) out.push(s);
+  return out;
+}
+function venueLabels(groups, pt, W, H, used){
+  const res = new Map(); if(mapMode !== "venue") return res;
+  vlCtx.font = `500 11px ${getComputedStyle(mapEl).fontFamily}`;
+  groups.forEach(g => { const p = pt(g); used.push(g.prefs.length > 1 ? [p.x - 17, p.y - 17, p.x + 17, p.y + 17] : [p.x - 14, p.y - 37, p.x + 14, p.y]); });
+  if(mapEl.querySelector(".pm-zoom")) used.push([W - 44, 6, W, 124]);
+  if(mapSel.length) used.push([6, 6, 100, 44]);
+  groups.filter(g => g.prefs.length === 1).sort((a, b) => b.n - a.n).forEach(g => {
+    const {x, y} = pt(g), lines = vlLines(g.prefs[0]);
+    const w = Math.ceil(Math.max(...lines.map(t => vlCtx.measureText(t).width))) + 4, h = lines.length * 14;
+    const spots = [[x - w / 2, y + 1, "center"], [x + 16, y - 24 - h / 2, "left"], [x - 16 - w, y - 24 - h / 2, "right"], [x - w / 2, y - 39 - h, "center"]];
+    for(const [l, t, align] of spots){
+      if(l < 0 || t < 0 || l + w > W || t + h > H || used.some(b => l < b[2] && l + w > b[0] && t < b[3] && t + h > b[1])) continue;
+      used.push([l, t, l + w, t + h]);
+      /* 位置は、ピンの要素(42px、先端は下から1/8)の左上からの距離 */
+      res.set(g, `<span class="vlab" style="left:${l - (x - 21)}px;top:${t - (y - 36.75)}px;width:${w}px;text-align:${align}">${esc(lines.join("\n"))}</span>`);
+      break;
+    }
+  });
+  return res;
+}
 function drawMarks(){
   if(!jpMap) return;
   const clear = mapEl.querySelector(".pm-clear");
@@ -3170,10 +3203,12 @@ function drawMarks(){
   mapMarks.forEach(m => m.setMap(null)); mapMarks = [];
   const groups = clusterMarks(), z = jpMap.getZoom();
   mapVisSync(mapItems().filter(it => inView(it.ll)).map(it => it.key));
+  const size = {w: mapEl.clientWidth, h: mapEl.clientHeight}, c = jpMap.getCenter(), o = mProj([c.lat(), c.lng()], z);
+  const labels = venueLabels(groups, g => { const p = g.prefs.length > 1 ? g : mProj(g.lls[0], z); return {x: p.x - o.x + size.w / 2, y: p.y - o.y + size.h / 2}; }, size.w, size.h, [[0, size.h - 20, size.w, size.h]]);
   groups.forEach(g => {
     const many = g.prefs.length > 1, icon = mapMode === "venue" && !many, d = icon ? 42 : many ? 34 : 26, on = g.prefs.some(p => mapSel.includes(p)), label = `${g.prefs.join("・")} ${g.n}件`;
     const color = pinPie(g.gens);
-    const m = new (pinClass())({ll: many ? mUnproj(g.x, g.y, z) : g.lls[0], n: g.n, d, title: label, z: on ? 1000 : 1, color, icon, cls: "jp-pin" + (icon ? " ico num" : "") + (many ? " many" : "") + (on ? " on" : ""), click: () => {
+    const m = new (pinClass())({ll: many ? mUnproj(g.x, g.y, z) : g.lls[0], n: g.n, d, title: label, z: on ? 1000 : 1, color, icon, name: labels.get(g) || "", cls: "jp-pin" + (icon ? " ico num" : "") + (many ? " many" : "") + (on ? " on" : ""), click: () => {
       mapToggle(g.prefs); /* まとめた丸も、その中の会場のイベントを表示する(拡大は、地図の操作で) */
     }});
     m.setMap(jpMap); mapMarks.push(m);
@@ -3694,7 +3729,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.53.4</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.54.0</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
