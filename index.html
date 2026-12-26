@@ -983,7 +983,9 @@ function vmRows(){
     if(!seen.has(k)){ seen.add(k); o.n++; }
     m.set(k, o);
   }); });
-  return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "ja"));
+  /* 都道府県順(北海道→沖縄、未設定は最後)→名前順。都道府県が複数ある会場は、件数の多いものを使う */
+  const po = r => { const top = [...r.prefs].sort((a, b) => b[1] - a[1] || PREFS.indexOf(a[0]) - PREFS.indexOf(b[0]))[0], i = top ? PREFS.indexOf(top[0]) : -1; return i < 0 ? PREFS.length : i; };
+  return [...m.values()].sort((a, b) => po(a) - po(b) || a.name.localeCompare(b.name, "ja"));
 }
 /* "35.69, 139.70" の形(全角・かっこ・空白区切りも可)を読む。空なら{lat:null}、読めなければnull */
 function vmParseLL(s){
@@ -1165,7 +1167,6 @@ function bindVenueCard(rerender){
   $("#vmByAddr").onclick = async e => {
     const b = e.currentTarget, name = vmOpen, addr = $("#vmAddr").value.trim();
     if(!addr) return msg("err", "住所を入力してください。");
-    if(gpFresh(gpCache[name])) return msg("ok", "30日以内の位置情報があるため、取得しません。" + vmPosText(name).replace("位置情報: ", "(") + ")");
     b.disabled = true; vmTapNo++; msg("", "住所から位置を探しています…");
     try {
       const r = await mapApi({venue: addr});
@@ -1191,7 +1192,7 @@ function bindVenueCard(rerender){
     if(!confirm(`会場の住所と位置情報を削除しますか？\n\n「${name}」の住所と位置情報を削除します。イベントは削除されません。`)) return;
     vmGroup(name).forEach(n => delete venueMaster[n]); delete gpCache[name]; gpSave();
     const ok = await saveVenues();
-    keep(name, () => { vmOpen = ""; vmDraft = null; vmPickOn = false; });
+    vmTapNo++; keep(name, () => { vmOpen = name; vmDraft = {addr: ""}; }); /* 削除後も開いたままにする */
     showToast(ok ? "会場の住所と位置情報を削除しました" : "保存先に保存できませんでした");
   };
   }
@@ -3729,7 +3730,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.54.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.54.1</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
