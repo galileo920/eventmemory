@@ -352,6 +352,25 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .ticket .m .lic{position:absolute;left:0;top:4px;width:14px;height:14px}
 /* 詳細のジャンル(チケット内のいちばん上)とタグ(画面のいちばん下)のチップ */
 .ticket button.lk.gchip{display:block;width:fit-content;max-width:100%;margin:-4px 0 8px;padding:3px 12px;border-radius:999px;background:color-mix(in srgb,var(--g,var(--g-music)) 16%,var(--surface));color:color-mix(in srgb,var(--g,var(--g-music)) 65%,var(--ink));font-size:13px;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+/* 詳細のジャンル行の右端: チケット画像のボタンと、作成シート */
+.ticket .grow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:-8px -6px 6px 0}
+.ticket .grow button.lk.gchip{margin:0;min-width:0}
+.tkbtn{flex:none;width:40px;height:36px;padding:0;border:0;border-radius:10px;background:none;color:var(--ink);display:grid;place-items:center;cursor:pointer;-webkit-appearance:none}
+.tkbtn svg{width:24px;height:24px;display:block}
+.tkov{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,17,24,.45)}
+.tkbox{width:100%;max-height:84vh;max-height:min(84dvh,calc(100% - env(safe-area-inset-top,0px) - 16px));overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border-radius:18px 18px 0 0;padding:12px var(--gutter-r) calc(14px + env(safe-area-inset-bottom,0px)) var(--gutter-l)}
+.tkhd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.tkhd button{border:0;background:none;padding:4px;cursor:pointer}
+.tkseg{display:flex;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:12px}
+.tkseg button{flex:1;border:0;background:none;border-radius:8px;padding:7px;font-size:14px;color:var(--sub);cursor:pointer}
+.tkseg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:500;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.tkbox img{display:block;margin:0 auto;max-width:100%;max-height:52vh;-webkit-touch-callout:default}
+.tkstage{position:relative}
+.tkact{display:flex;gap:10px;margin-top:14px}
+.tkact .btn{flex:1;min-width:0;margin:0}
+.tkfx{position:absolute;pointer-events:none}
+.tkstamp{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;border:.3em double #d3202f;border-radius:50%;color:#d3202f;font-weight:900;line-height:1.05;letter-spacing:.06em;white-space:nowrap;background:rgba(255,255,255,.55);pointer-events:none}
+.tkmsg{font-size:12px;color:var(--sub);text-align:center;margin:8px 0 0}
 .tagchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .tagchips button.lk{max-width:100%;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-size:13px;text-decoration:none;overflow-wrap:anywhere}
 .tagsec>small{display:block;color:var(--sub);font-size:12px;font-weight:500;margin:0 0 4px 4px}
@@ -2364,7 +2383,7 @@ function onSwipe(dx, edge){
     on = false; lock = null; moving = false; ox = 0; curX = 0; vel = 0; gActive = false;
     if(busy || e.touches.length !== 1) return;
     const el = e.target;
-    if(el && el.closest && el.closest("input,textarea,select,a,.grip,.pgal.multi,.plbx,.fsheet,.cal-clip,.jp-map")) return;
+    if(el && el.closest && el.closest("input,textarea,select,a,.grip,.pgal.multi,.plbx,.tkov,.fsheet,.cal-clip,.jp-map")) return;
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = Date.now(); on = true; edge = sx <= 36; /* 左端から始まったか(詳細画面の「戻る」判定) */
   }, {passive: true});
   document.addEventListener("touchmove", e => {
@@ -3787,7 +3806,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.55.4</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.57.3</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -3948,6 +3967,204 @@ function addDetailLinkFilter(k, q){
 }
 const lkBtn = (k, v) => `<button type="button" class="lk" data-lk="${k}" data-q="${esc(v)}">${esc(v)}</button>`;
 const venueLinks = l => venueNamesOf(l).map(n => lkBtn("venue", n)).join("、") + (l.pref ? (venueNamesOf(l).length ? `<span style="white-space:nowrap">(${lkBtn("pref", l.pref)})</span>` : lkBtn("pref", l.pref)) : "");
+/* ===== チケット画像(端末内のcanvasだけで描く。API・AIは使わない) ===== */
+const TK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v2.5a2.5 2.5 0 0 0 0 5V17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2.5a2.5 2.5 0 0 0 0-5z"/><path d="M15 6.5v1M15 11.5v1M15 16.5v1"/></svg>`;
+let tkStyle = "paper"; /* 最後に選んだデザイン(アプリを開いている間だけ) */
+const tkFont = (x, size, weight) => { x.font = `${weight} ${size}px -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif`; };
+function tkText(x, s, px, py, size, color, weight = 500, align = "left", maxW){ tkFont(x, size, weight); x.fillStyle = color; x.textAlign = align; x.textBaseline = "alphabetic"; x.fillText(s, px, py, maxW); }
+/* 今の文字設定で、幅ごとに区切った行の一覧 */
+function tkLines(x, s, maxW){
+  const out = [""];
+  for(const t of String(s).match(/[「『（(【]*(?:[A-Za-z0-9'&.\-]+|\s|.)[」』）)】、。！？・ー]*/gu) || []){
+    const n = out.length - 1;
+    if(x.measureText(out[n] + t).width > maxW && out[n]) out.push(t.trim()); else out[n] += t;
+  }
+  return out;
+}
+/* 幅に収まるよう折り返し、行数を超えるときは文字を小さくする */
+function tkWrap(x, s, px, py, maxW, size, lines, color, weight = 700, align = "left"){
+  let out;
+  for(;; size -= 2){
+    tkFont(x, size, weight);
+    out = tkLines(x, s, maxW);
+    if(out.length <= lines || size <= 24) break;
+  }
+  if(out.length > lines){ out = out.slice(0, lines); out[lines - 1] = [...out[lines - 1]].slice(0, -1).join("") + "…"; }
+  out.forEach((t, i) => tkText(x, t, px, py + i * size * 1.3, size, color, weight, align, maxW));
+  return py + (out.length - 1) * size * 1.3;
+}
+const tkFits = (x, s, size, maxW, weight = 500) => { tkFont(x, size, weight); return x.measureText(s).width <= maxW; };
+function tkRound(x, a, b, w, h, r){ x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+function tkDash(x, a, b, c, d, color){ x.save(); x.strokeStyle = color; x.lineWidth = 3; x.setLineDash([10, 10]); x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); x.restore(); }
+function tkData(l, color){
+  const p = dateParts(l.date), g = gCfg(genreOf(l)), pad = n => String(n).padStart(2, "0");
+  return {color,
+    title: l.title || "", artists: artistsOf(l).join(" ／ "),
+    date: p ? `${p.y}/${pad(p.m)}/${pad(p.d)}` : "", dateJa: p ? `${+p.y}年${p.m}月${p.d}日` : "", dowJa: p ? p.w : "",
+    open: l.open ? fmtTime(l.open) : "", start: l.start ? fmtTime(l.start) : "", openLabel: g.openLabel || "", startLabel: g.startLabel || "",
+    venue: venueLabel(l), venueOnly: venueNamesOf(l).join("、"), seatType: String(l.seatType || ""), seat: String(l.seat || ""), price: yen(l.price)};
+}
+/* 題名と出演者。出演者は1行に収まらないときは表示しない(イベント名がなければ、収まる場合だけ出演者を題名にする) */
+function tkHead(x, E, px, py, maxW, size, lines, sub, subSize, gap, color = "#1d1c1e"){
+  const title = E.title || (tkFits(x, E.artists, size, maxW, 700) ? E.artists : "");
+  /* 題名と出演者は本券の中央寄せ。2行になる題名は、かぎかっこの前で区切れるならそこで改行する */
+  const cx = px + maxW / 2, q = title.search(/[「『]/);
+  let end = py;
+  if(q > 0 && !tkFits(x, title, size, maxW, 700) && [title.slice(0, q), title.slice(q)].every(t => tkFits(x, t.trim(), size, maxW, 700))){
+    end = py + size * 1.3;
+    tkText(x, title.slice(0, q).trim(), cx, py, size, color, 700, "center");
+    tkText(x, title.slice(q), cx, end, size, color, 700, "center");
+  } else if(title) end = tkWrap(x, title, cx, py, maxW, size, lines, color, 700, "center");
+  if(E.title && E.artists && tkFits(x, E.artists, subSize, maxW)) tkText(x, E.artists, px + maxW / 2, end + gap, subSize, sub, 500, "center");
+}
+function tkPaper(E){
+  const c = document.createElement("canvas"); c.width = 1600; c.height = 680;
+  const x = c.getContext("2d"), ink = "#000", cut = 1200, W = cut - 110, m = 1400;
+  x.fillStyle = "#f8f3e6"; tkRound(x, 0, 0, 1600, 680, 24); x.fill();
+  tkHead(x, E, 56, 128, W, 60, 2, ink, 32, 68, ink);
+  if(E.venueOnly) tkWrap(x, E.venueOnly, 56, 362, W, 62, 1, ink, 700);
+  if(E.date) tkText(x, `${E.dateJa}(${E.dowJa})`, 56, 444, 62, ink, 700);
+  const times = [E.open && `${E.openLabel || "開場"} ${E.open}`, E.start && `${E.startLabel || "開演"} ${E.start}`].filter(Boolean).join("　");
+  if(times) tkText(x, times, 56, 510, 44, ink, 700, "left", W);
+  /* 左に席種、その下に料金。座席は右寄せ(席種と同じ高さ) */
+  let lw = 0;
+  [E.seatType, E.price].filter(Boolean).forEach((v, i) => { tkFont(x, 44, 700); lw = Math.max(lw, Math.min(x.measureText(v).width, 560)); tkText(x, v, 56, 580 + i * 56, 44, ink, 700, "left", 560); });
+  if(E.seat) tkText(x, E.seat, cut - 56, 580, 44, ink, 700, "right", cut - 112 - (lw ? lw + 48 : 0));
+  tkDash(x, cut, 0, cut, 680, "#a79d88");
+  if(E.date) tkText(x, E.dateJa, m, 190, 40, ink, 700, "center", 340);
+  if(E.start) tkText(x, `${E.startLabel || "開演"} ${E.start}`, m, 244, 28, ink, 500, "center", 340);
+  if(E.seatType) tkText(x, E.seatType, m, 410, 36, ink, 700, "center", 340);
+  if(E.seat) tkText(x, E.seat, m, E.seatType ? 472 : 440, 40, ink, 700, "center", 340);
+  return c;
+}
+function tkDigital(E){
+  /* 項目を上から順に同じ間隔で積み、内容の量に合わせて高さを決める。値の文字はすべて同じ大きさ */
+  const FS = 44, LH = 54, GAP = 72, ink = "#171923", sub = "#737889";
+  const layer = document.createElement("canvas"); layer.width = 780; layer.height = 2400;
+  const k = layer.getContext("2d");
+  const lab = (t, px, py) => tkText(k, t, px, py, 24, sub, 600);
+  const lines = (v, w = 668) => { tkFont(k, FS, 700); return tkLines(k, v, w); };
+  let last = 24; /* 最後に描いた行の位置 */
+  if(E.title) last = tkWrap(k, E.title, 56, 124, 668, 52, 3, "#1d1c1e");
+  let y = last + 96; /* 次の項目名の位置 */
+  const put = cols => { /* cols: [項目名, 行の一覧, 左位置, 幅] を横に並べて1段にする */
+    if(!cols.length) return;
+    cols.forEach(([t, ls, px = 56, w = 668]) => { lab(t, px, y); ls.forEach((v, i) => tkText(k, v, px, y + 56 + i * LH, FS, ink, 700, "left", w)); });
+    last = y + 56 + (Math.max(...cols.map(c => c[1].length)) - 1) * LH;
+    y = last + GAP;
+  };
+  const artists = E.artists ? lines(E.artists) : [];
+  if(artists.length && artists.length <= 2) put([["ARTIST", artists]]); /* 出演者は2行に収まらないときは表示しない */
+  if(E.venue){
+    const pref = E.venue.slice(E.venueOnly.length); /* 1行に収まらないときは、(都道府県)を次の行へ */
+    put([["VENUE", E.venueOnly && pref && lines(E.venue).length > 1 ? [...lines(E.venueOnly), pref] : lines(E.venue)]]);
+  }
+  if(E.date) put([["DATE", [`${E.date}(${E.dowJa})`]]]);
+  put([["OPEN", E.open], ["START", E.start]].filter(a => a[1]).map(([t, v], i) => [t, [v], i ? 400 : 56, 324]));
+  if(E.price) put([["PRICE", [E.price]]]);
+  let cut = 0;
+  if(E.seatType || E.seat){
+    cut = last + 56; y = cut + 76;
+    if(E.seatType) put([["TYPE", lines(E.seatType)]]);
+    if(E.seat) put([["SEAT", lines(E.seat)]]);
+  }
+  const h = Math.min(2400, last + 64);
+  const card = document.createElement("canvas"); card.width = 780; card.height = h;
+  const c2 = card.getContext("2d");
+  c2.fillStyle = "#fff"; tkRound(c2, 0, 0, 780, h, 40); c2.fill();
+  c2.drawImage(layer, 0, 0);
+  if(cut){
+    tkDash(c2, 44, cut, 736, cut, "#cfd2dc");
+    c2.save(); c2.globalCompositeOperation = "destination-out"; [0, 780].forEach(cx => { c2.beginPath(); c2.arc(cx, cut, 32, 0, 7); c2.fill(); }); c2.restore();
+  }
+  const c = document.createElement("canvas"); c.width = 900; c.height = h + 200;
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 900, c.height); g.addColorStop(0, E.color); g.addColorStop(1, "#2b1c4d");
+  x.fillStyle = g; x.fillRect(0, 0, 900, c.height);
+  x.shadowColor = "rgba(0,0,0,.3)"; x.shadowBlur = 40; x.shadowOffsetY = 16;
+  x.drawImage(card, 60, 100);
+  c.tkCut = cut ? (cut + 100) / c.height : 0; /* 点線の高さ(画像全体に対する割合)。スタンプの位置に使う */
+  return c;
+}
+/* 「入場する」の演出。画面の上だけの動きで、保存する画像は変えない */
+function tkReset(o){ clearTimeout(o.tkTimer); o.querySelectorAll(".tkfx").forEach(n => n.remove()); const img = o.querySelector(".tkstage img"); img.style.visibility = ""; img.getAnimations().forEach(a => a.cancel()); }
+const tkTime = ms => window.matchMedia("(prefers-reduced-motion:reduce)").matches ? 1 : ms;
+/* 画像と同じ位置・大きさの重ね用の箱 */
+function tkLayer(stage){
+  const img = stage.querySelector("img"), box = document.createElement("div"); box.className = "tkfx";
+  Object.assign(box.style, {left: img.offsetLeft + "px", top: img.offsetTop + "px", width: img.offsetWidth + "px", height: img.offsetHeight + "px"});
+  stage.appendChild(box);
+  return {img, box};
+}
+/* 紙: 切り取り線(左から75%)でギザギザに分けて、半券を引きちぎる */
+async function tkTear(stage){
+  const {img, box} = tkLayer(stage);
+  const zig = Array.from({length: 21}, (_, i) => `${75 + (i % 2 ? .5 : -.5)}% ${i * 5}%`);
+  const piece = clip => { const p = new Image(); p.src = img.src; p.alt = ""; p.style.cssText = `position:absolute;inset:0;width:100%;height:100%;max-height:none;clip-path:polygon(${clip.join(",")})`; box.appendChild(p); return p; };
+  const main = piece(["0 0", ...zig, "0 100%"]), stub = piece(["100% 0", "100% 100%", ...[...zig].reverse()]);
+  box.style.visibility = "hidden";
+  try { await Promise.all([main.decode(), stub.decode()]); } catch(e){}
+  if(!box.isConnected) return; /* 待つ間にやり直し・切り替えがあった */
+  box.style.visibility = ""; img.style.visibility = "hidden";
+  stub.style.transformOrigin = "87% 50%";
+  const opt = {duration: tkTime(1100), easing: "ease-in-out", fill: "forwards"};
+  stub.animate([{transform: "none"}, {transform: "rotate(1.2deg)", offset: .18}, {transform: "rotate(-.4deg)", offset: .3}, {transform: "rotate(3deg)", offset: .45}, {transform: "translate(1%,1%) rotate(5.5deg)", offset: .65}, {transform: "translate(1%,5%) rotate(4.5deg)"}], opt);
+  main.animate([{transform: "none"}, {transform: "none", offset: .45}, {transform: "translateX(-2.5%)"}], opt);
+}
+/* 電子: THANK YOUのスタンプを押す */
+function tkStamp(stage){
+  const {img, box} = tkLayer(stage), st = document.createElement("div"); st.className = "tkstamp";
+  st.innerHTML = "<span>THANK</span><span>YOU</span>";
+  const d = Math.round(box.offsetWidth * .3); /* 丸の直径 */
+  st.style.cssText = `width:${d}px;height:${d}px;font-size:${Math.round(d * .2)}px;left:69%;top:${stage.tkCut ? (stage.tkCut + d * .2 / box.offsetHeight) * 100 : 80}%`; /* 点線に重なる高さ */
+  box.appendChild(st);
+  const t = s => `translate(-50%,-50%) rotate(-14deg) scale(${s})`;
+  st.style.transform = t(1);
+  st.animate([{transform: t(2.6), opacity: 0}, {transform: t(.92), opacity: 1, offset: .7}, {transform: t(1.04), offset: .85}, {transform: t(1), opacity: 1}], {duration: tkTime(550), easing: "cubic-bezier(.5,0,.8,.6)", fill: "backwards"});
+  [img, box].forEach(n => n.animate([{translate: "0 0"}, {translate: "0 4px"}, {translate: "0 -2px"}, {translate: "0 0"}], {duration: tkTime(220), delay: tkTime(380)}));
+}
+/* 画像の保存。押した直後でないと共有シートを開けないので、待たずに画像を作る */
+function tkSave(cv, name, msg){
+  const bin = atob(cv.toDataURL("image/png").split(",")[1]);
+  const file = new File([Uint8Array.from(bin, ch => ch.charCodeAt(0))], name, {type: "image/png"});
+  if(navigator.canShare && navigator.canShare({files: [file]})){
+    navigator.share({files: [file]}).catch(err => { if(err.name !== "AbortError") msg.textContent = "保存できませんでした。画像を長押しして保存してください"; });
+    return;
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function openTicket(l, color){
+  const E = tkData(l, color), o = document.createElement("div"); o.className = "tkov";
+  o.innerHTML = `<div class="tkbox" role="dialog" aria-label="チケット画像"><div class="tkhd"><b>チケット画像</b><button type="button" data-x>閉じる</button></div>
+    <div class="tkseg"><button type="button" data-s="paper">紙チケット風</button><button type="button" data-s="digital">電子チケット風</button></div>
+    <div class="tkstage"><img alt="チケット画像のプレビュー"></div><div class="tkact"><button type="button" class="btn" data-save>画像を保存</button><button type="button" class="btn" data-enter>入場する</button></div><p class="tkmsg"></p></div>`;
+  const img = o.querySelector("img"), msg = o.querySelector(".tkmsg"), hint = "画像の長押しでも保存できます";
+  let cv;
+  const draw = () => {
+    tkReset(o);
+    cv = (tkStyle === "paper" ? tkPaper : tkDigital)(E);
+    img.src = cv.toDataURL("image/png");
+    o.querySelector(".tkstage").tkCut = cv.tkCut || 0;
+    msg.textContent = hint;
+    o.querySelectorAll("[data-s]").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === tkStyle));
+  };
+  o.onclick = e => {
+    if(e.target === o || e.target.closest("[data-x]")){ o.remove(); return; }
+    const s = e.target.closest("[data-s]"); if(s){ tkStyle = s.dataset.s; draw(); return; }
+    if(e.target.closest("[data-enter]")){
+      const again = !!o.querySelector(".tkfx"); tkReset(o);
+      /* 2回目からは、元のチケットに戻ったのが見えるように少し待ってから再生する */
+      o.tkTimer = setTimeout(() => (tkStyle === "paper" ? tkTear : tkStamp)(o.querySelector(".tkstage")), again ? 450 : 0);
+      return;
+    }
+    if(e.target.closest("[data-save]")) tkSave(cv, `ticket-${l.date || "event"}-${tkStyle}.png`, msg);
+  };
+  o.addEventListener("touchmove", e => { if(!e.target.closest(".tkbox")) e.preventDefault(); }, {passive: false});
+  document.body.appendChild(o);
+  draw();
+}
 function openDetail(id, from, span){
   if(typeof span === "string") calSpanNow = span; else if(from) calSpanNow = ""; /* カレンダーから開いたときだけ、◀▶をその日(または月)の範囲にする */
   closeDial();
@@ -3962,7 +4179,7 @@ function openDetail(id, from, span){
   const row = (k, v) => v ? `<div class="field"><small>${k}</small><div>${esc(v)}</div></div>` : "";
   $("#app").innerHTML = `
     <div class="ticket" data-g="${esc(genreOf(l))}">
-      <button type="button" class="lk gchip" data-lk="genre" data-q="${esc(genreOf(l))}">${esc(genreOf(l))}</button>${photoGalleryHtml(l)}<div class="a">${esc(l.title || artistLine(l) || "(未入力)")}</div>
+      <div class="grow"><button type="button" class="lk gchip" data-lk="genre" data-q="${esc(genreOf(l))}">${esc(genreOf(l))}</button><button type="button" class="tkbtn" id="tkOpen" aria-label="チケット画像を作成">${TK_ICON}</button></div>${photoGalleryHtml(l)}<div class="a">${esc(l.title || artistLine(l) || "(未入力)")}</div>
       <div class="m"><div class="mi">${LIC_D}${fmtDate(l.date)}</div>${(() => { const g = gCfg(genreOf(l)), p = [l.open && (g.openLabel || "開場") + " " + fmtTime(l.open), l.start && (g.startLabel || "開演") + " " + fmtTime(l.start)].filter(Boolean); return p.length ? `<div class="mi">${LIC_C}${esc(p.join(" ／ "))}</div>` : ""; })()}${venueLabel(l) ? `<div class="mi">${LIC_V}${venueLinks(l)}</div>` : ""}</div>
     </div>
     ${(() => { const a = artistsOf(l); return a.length > 10 ? `<div class="field scroll"><small>出演者</small><div tabindex="0">${a.map(n => lkBtn("artist", n)).join("\n")}</div></div>` : (a.length ? `<div class="field"><small>出演者</small><div>${a.map(n => lkBtn("artist", n)).join("\n")}</div></div>` : ""); })()}
@@ -3975,6 +4192,7 @@ function openDetail(id, from, span){
     <div class="bbar"><div class="bbar-in"><div class="bnav"><button type="button" class="btn sec" id="prevEv" aria-label="前のイベント" data-t="${esc(nb.prev)}"${nb.prev ? "" : " disabled"}>◀</button><button type="button" class="btn sec" id="nextEv" aria-label="次のイベント" data-t="${esc(nb.next)}"${nb.next ? "" : " disabled"}>▶</button></div><button class="btn sec" id="edit">編集</button></div></div>
   `;
   bindPhotoGallery(l);
+  $("#tkOpen").onclick = e => openTicket(l, getComputedStyle(e.currentTarget).getPropertyValue("--g").trim() || "#d93a6b");
   $("#prevEv").onclick = () => { if(nb.prev){ openDetail(nb.prev, detailFrom); slideIn("r"); } };
   $("#nextEv").onclick = () => { if(nb.next){ openDetail(nb.next, detailFrom); slideIn("l"); } };
   $("#edit").onclick = () => openForm(l);
