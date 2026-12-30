@@ -266,6 +266,10 @@ button.line{width:100%;text-align:left;cursor:pointer}
 #listBody.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 @media (min-width:600px){#listBody.grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}} /* 広い画面(横向き・iPad)では、タイルの大きさを保って列数を増やす */
 #listBody.grid .yhead,#listBody.grid .empty{grid-column:1/-1}
+/* サムネイルのみ(グリッド)は余白が重ならず、タイルのすき間(6px)も足されるので、年見出しの位置がほかの表示とそろうように余白を引く */
+#listBody.grid .yhead{margin:8px 2px 2px}
+#listBody.grid .yhead:first-child{margin-top:0}
+#listBody.grid .yhead+.yhead{margin-top:6px}
 #viewToggle{display:inline-flex;align-items:center;justify-content:center}
 #viewToggle svg{width:18px;height:18px;display:block}
 .cal-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
@@ -322,6 +326,10 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .pm-credit{position:absolute;left:8px;bottom:4px;font-size:10px;color:#3f6478;pointer-events:none}
 .mapmode{display:flex;gap:8px;margin:0 0 8px}.mapmode button{flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}.mapmode button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .cal-day{margin:14px 0 8px;font-size:12px;font-weight:400;color:var(--sub)}
+/* 地図の下の「都道府県・会場数と件数」。押すと、すべての年をまとめて開閉する(一覧の合計件数と同じ) */
+.cal-day.tap{display:flex;align-items:center;gap:8px;width:fit-content;max-width:100%;padding:6px 0;margin:8px 0 2px;cursor:pointer;-webkit-user-select:none;user-select:none}
+.cal-day.tap .ya{transition:transform .15s;transform:rotate(90deg)}
+.cal-day.tap.col .ya{transform:none}
 .stub.old{border-width:2px;border-color:color-mix(in srgb,var(--g) 38%,var(--surface))}
 .stub.old .when{flex:0 0 76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:12px 6px;border-right:2px dashed color-mix(in srgb,var(--g) 38%,var(--surface));background:color-mix(in srgb,var(--g) 14%,var(--surface))}
 .stub.old .when .y{font-family:var(--font-mono);font-size:11px;color:var(--sub)}
@@ -341,6 +349,9 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .yhead .ya{margin-left:0;transition:transform .15s;transform:rotate(90deg)}
 .yhead.col .ya{transform:none}
 .yhead:first-child{margin-top:2px}
+/* 下へスクロールしている間、いまの年の見出し(年・件数)を画面の上に残す。後ろのカードが透けないよう、横いっぱいの背景を敷く(背景は押せない) */
+#listBody .yhead{position:sticky;top:-4px;z-index:3} /* iPhoneではヘッダーとの間に少し隙間が出て後ろが見えるので、4px上に重ねて止める */
+#listBody .yhead::before{content:"";position:absolute;top:0;bottom:0;left:calc(-2px - var(--gutter-l));width:100vw;background:var(--bg);z-index:-1;pointer-events:none}
 .empty{text-align:center;color:var(--sub);padding:44px 12px}
 .ticket{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
 .ticket .a{font-size:20px;font-weight:700;overflow-wrap:anywhere}
@@ -3406,6 +3417,9 @@ function setAroundMap(box, html){
     if(before) box.insertBefore(n, keep); else box.appendChild(n);
   });
 }
+/* 上に残っている見出しを押したときは、画面上の位置ではなく、本来の位置を基準に合わせる */
+function yearNaturalTop(el){ el.style.position = "static"; const t = el.getBoundingClientRect().top; el.style.position = ""; return t; }
+function yearHeadHtml(it){ return `<div class="yhead${it.col ? " col" : ""}" role="button" tabindex="0" aria-expanded="${!it.col}" data-y="${esc(it.yh)}"><span class="yt">${esc(it.yh)}</span><span class="yn">${it.n}件</span><span class="ya" aria-hidden="true">›</span></div>`; }
 function fillMap(rows){
   const box = $("#listBody"); if(!box) return;
   listYears = [];
@@ -3427,28 +3441,44 @@ function fillMap(rows){
   const evs = rows.filter(l => ((!vmode && sel.length) || inVis(l)) && (!sel.length || (vmode ? venueKeysOf(l).some(k => sel.includes(k)) : sel.includes(normPref(l.pref)))));
   const sig = [mapMode, sel.join("\t"), sortAsc, evs.length, evs.length ? evs[0].id : ""].join("|");
   if(!GH.busy && sig !== mapSig){ mapSig = sig; mapShown = 80; }
-  if(!("IntersectionObserver" in window)) mapShown = evs.length;
+  /* 一覧と同じく、年ごとに見出し行(年・件数)を入れ、折りたたんだ年のカードは出さない */
+  const yOf = l => { const p = dateParts(l.date); return p ? p.y + "年" : "日付未設定"; };
+  const ycnt = new Map(); evs.forEach(l => ycnt.set(yOf(l), (ycnt.get(yOf(l)) || 0) + 1));
+  const items = []; let cy = null, hide = false;
+  evs.forEach(l => {
+    const y = yOf(l); if(y !== cy){ cy = y; hide = !bulk && yCollapsed.has(y); items.push({yh: y, n: ycnt.get(y), col: hide}); }
+    if(!hide) items.push({l});
+  });
+  if(!("IntersectionObserver" in window)) mapShown = items.length;
+  const canAll = !bulk && ycnt.size > 0, allCol = canAll && [...ycnt.keys()].every(y => yCollapsed.has(y));
+  const card = it => it.yh !== undefined ? yearHeadHtml(it) : calCardHtml(it.l);
   const html = `<div class="mapmode seg2" role="group" aria-label="地図の表示"><button type="button" data-mm="pref" class="${vmode ? "" : "on"}" aria-pressed="${!vmode}">都道府県</button><button type="button" data-mm="venue" class="${vmode ? "on" : ""}" aria-pressed="${vmode}">会場</button></div><div class="jp-slot jp-map"></div>
     ${vmode ? `<div class="hint" id="mapNote" style="text-align:center;margin-top:8px"></div>` : ""}
     ${!vmode && noPref ? `<div class="hint" style="text-align:center;margin-top:8px">都道府県が未設定のイベント(${noPref}件)は、地図に表示されません。</div>` : ""}
-    <div class="cal-day">${(a => a ? esc(a) + " " : "")(mapAreaLabel(sel, vmode))}${evs.length}件</div>
-    <div id="mapList">${evs.length ? evs.slice(0, mapShown).map(calCardHtml).join("") : `<div class="empty" style="padding:24px 12px">${lives.length ? "該当するイベントがありません" : "まだイベントがありません。<br>下の＋から、最初のイベントを追加しましょう"}</div>`}</div>
+    <div class="cal-day${canAll ? ` tap${allCol ? " col" : ""}" id="mapTot" role="button" tabindex="0" aria-expanded="${!allCol}` : ""}">${(a => a ? esc(a) + " " : "")(mapAreaLabel(sel, vmode))}${evs.length}件${canAll ? `<span class="ya" aria-hidden="true">›</span>` : ""}</div>
+    <div id="mapList">${evs.length ? items.slice(0, mapShown).map(card).join("") : `<div class="empty" style="padding:24px 12px">${lives.length ? "該当するイベントがありません" : "まだイベントがありません。<br>下の＋から、最初のイベントを追加しましょう"}</div>`}</div>
     <div id="mapMore" style="height:1px"></div>`;
   setAroundMap(box, html);
   if(GH.busy) return;
   box.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => { if(mapMode === b.dataset.mm) return; mapMode = b.dataset.mm; mapSel = []; mapVis = null; mapVisSig = ""; mapFetch.last = 0; fillMap(mapRowsNow); });
   showMap(box.querySelector(".jp-slot"));
+  const tot = $("#mapTot");
+  if(tot){
+    tot.onclick = () => { const ys = [...ycnt.keys()], open = ys.every(y => yCollapsed.has(y)); ys.forEach(y => { if(open) yCollapsed.delete(y); else yCollapsed.add(y); }); const top = tot.getBoundingClientRect().top; fillMap(mapRowsNow); const ne = $("#mapTot"); if(ne){ const d = ne.getBoundingClientRect().top - top; if(d) SC.scrollBy(0, d); } };
+    tot.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); tot.click(); } };
+  }
   if(vmode){ updateMapNote(); startVenueFetch(); }
   const list = $("#mapList");
   const bind = () => list.querySelectorAll(".stub:not([data-b])").forEach(el => { el.dataset.b = "1"; const open = () => openDetail(el.dataset.id, null, mapSel.length ? (vmode ? "mapv:" : "map:") + mapSel.join("\t") : ""); el.onclick = open; el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); open(); } }; });
-  bind();
+  const bindYears = () => list.querySelectorAll(".yhead:not([data-b])").forEach(el => { el.dataset.b = "1"; el.onclick = () => { if(bulk) return; const y = el.dataset.y; if(yCollapsed.has(y)) yCollapsed.delete(y); else yCollapsed.add(y); const top = el.getBoundingClientRect().top; fillMap(mapRowsNow); const ne = [...box.querySelectorAll(".yhead")].find(x => x.dataset.y === y); if(ne){ const d = yearNaturalTop(ne) - top; if(d) SC.scrollBy(0, d); } }; el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); el.click(); } }; });
+  bind(); bindYears();
   const watch = () => {
     if(moreObs){ moreObs.disconnect(); moreObs = null; }
-    if(mapShown >= evs.length) return;
+    if(mapShown >= items.length) return;
     moreObs = new IntersectionObserver(es => {
       if(!es.some(e => e.isIntersecting)) return;
-      const from = mapShown; mapShown = Math.min(evs.length, mapShown + 80);
-      list.insertAdjacentHTML("beforeend", evs.slice(from, mapShown).map(calCardHtml).join("")); bind(); watch();
+      const from = mapShown; mapShown = Math.min(items.length, mapShown + 80);
+      list.insertAdjacentHTML("beforeend", items.slice(from, mapShown).map(card).join("")); bind(); bindYears(); watch();
     }, {root: SC, rootMargin: "600px"});
     moreObs.observe($("#mapMore"));
   };
@@ -3480,7 +3510,7 @@ function fillList(){
     </div>`;
   };
   card = it => {
-    if(it.yh !== undefined) return `<div class="yhead${it.col ? " col" : ""}" role="button" tabindex="0" aria-expanded="${!it.col}" data-y="${esc(it.yh)}"><span class="yt">${esc(it.yh)}</span><span class="yn">${it.n}件</span><span class="ya" aria-hidden="true">›</span></div>`;
+    if(it.yh !== undefined) return yearHeadHtml(it);
     if(it.g) return grpCardHtml(it, "");
     const h = cardL(it.l, it.sub); return it.sub ? h.replace('class="stub ', 'class="stub sub ') : h;
   };
@@ -3521,7 +3551,7 @@ function fillList(){
   try { fillPics(); } catch(e){}
   bulkSync();
   const bindStubs = () => box.querySelectorAll(".stub:not([data-b])").forEach(el => { el.dataset.b = "1"; el.onclick = () => { if(el.classList.contains("grp")){ const id = el.dataset.gid; if(grpOpen.has(id)) grpOpen.delete(id); else grpOpen.add(id); const top = el.getBoundingClientRect().top; fillList(); const ne = [...box.querySelectorAll(".stub.grp")].find(x => x.dataset.gid === id); if(ne){ const d = ne.getBoundingClientRect().top - top; if(d) SC.scrollBy(0, d); } return; } if(bulk) bulkToggle(el); else openDetail(el.dataset.id, null, ""); }; el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); el.click(); } }; });
-  const bindYears = () => box.querySelectorAll(".yhead:not([data-b])").forEach(el => { el.dataset.b = "1"; el.onclick = () => { if(bulk) return; const y = el.dataset.y; if(yCollapsed.has(y)) yCollapsed.delete(y); else yCollapsed.add(y); const top = el.getBoundingClientRect().top; fillList(); const ne = [...box.querySelectorAll(".yhead")].find(x => x.dataset.y === y); if(ne){ const d = ne.getBoundingClientRect().top - top; if(d) SC.scrollBy(0, d); } }; el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); el.click(); } }; });
+  const bindYears = () => box.querySelectorAll(".yhead:not([data-b])").forEach(el => { el.dataset.b = "1"; el.onclick = () => { if(bulk) return; const y = el.dataset.y; if(yCollapsed.has(y)) yCollapsed.delete(y); else yCollapsed.add(y); const top = el.getBoundingClientRect().top; fillList(); const ne = [...box.querySelectorAll(".yhead")].find(x => x.dataset.y === y); if(ne){ const d = yearNaturalTop(ne) - top; if(d) SC.scrollBy(0, d); } }; el.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); el.click(); } }; });
   bindStubs(); bindYears();
   const watch = () => {
     if(moreObs){ moreObs.disconnect(); moreObs = null; }
@@ -3808,7 +3838,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.9</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.13</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
