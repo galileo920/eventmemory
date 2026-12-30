@@ -2324,6 +2324,7 @@ function onSwipe(dx, edge){
     g.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height - barH}px;overflow:hidden;z-index:8;background:var(--bg);pointer-events:none;will-change:transform;visibility:hidden;transform:translate3d(${offX(key)}px,0,0)`;
     g.dataset.w = r.width; g.dataset.h = r.height; /* 作った時の画面の大きさ(回転後に古いままか調べる) */
     const inner = document.createElement("div"), m = document.createElement("main");
+    m.className = "gapp"; /* 見本にも #app 向けの見た目(影・枠線など)を当てる */
     m.innerHTML = html;
     const bars = []; m.querySelectorAll(".bbar").forEach(b => b.remove()); /* 下のボタンはヘッダーへ移したので、見本には入れない */
     inner.style.transform = `translateY(${-y}px)`;
@@ -3807,7 +3808,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.6</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.7</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -5406,9 +5407,9 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .bempty{background:var(--surface)}
 .gxe{background:var(--surface)}
 .line{margin-bottom:8px}
-#app input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),#app textarea,#app select,#app .msb{border-color:transparent;box-shadow:0 2px 10px rgba(21,23,31,.09)}
+:is(#app,.gapp) input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),:is(#app,.gapp) textarea,:is(#app,.gapp) select,:is(#app,.gapp) .msb{border-color:transparent;box-shadow:0 2px 10px rgba(21,23,31,.09)}
 /* 白いカードやシートの中の入力欄は、区別できるよう細い線を残す */
-#app .card input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),#app .card select,#app .card textarea,#app .card .msb,#app .gxe input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),#app .bitem input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),#app .bitem select,#app .bitem textarea{border-color:var(--line);box-shadow:none}
+:is(#app,.gapp) .card input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),:is(#app,.gapp) .card select,:is(#app,.gapp) .card textarea,:is(#app,.gapp) .card .msb,:is(#app,.gapp) .gxe input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),:is(#app,.gapp) .bitem input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),:is(#app,.gapp) .bitem select,:is(#app,.gapp) .bitem textarea{border-color:var(--line);box-shadow:none}
 /* スクロール枠の端で影が切れないようにする */
 .sdscroll{margin-left:-8px;margin-right:-8px;padding:2px 8px 6px}
 </style>
@@ -5445,15 +5446,15 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .ir{position:relative}
 .ir>.lh{margin-bottom:4px}
 .ir>.cw{min-width:0}
-#app .ig .lh label{margin:0;font-size:12px;font-weight:500;color:var(--sub)}
+:is(#app,.gapp) .ig .lh label{margin:0;font-size:12px;font-weight:500;color:var(--sub)}
 .ir.sel>.cw::after{content:"▼";position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:8px;color:var(--sub);pointer-events:none}
-#app.form1 input:not([type=checkbox]):not([type=radio]):not([type=file]),#app.form1 textarea,#app.form1 select,#app.form1 .msb{border:1px solid transparent!important;box-shadow:0 1px 6px rgba(21,23,31,.16)!important;border-radius:10px;background:var(--surface)!important}
-#app.form1 input:focus,#app.form1 textarea:focus,#app.form1 select:focus{border-color:var(--accent)!important;outline:none}
-#app.form1 .ig .ir input,#app.form1 .ig .ir select,#app.form1 .ig .mvrow input{width:100%;height:42px;margin:0;padding-top:9px;padding-bottom:9px}
-#app.form1 .ig select{-webkit-appearance:none;appearance:none}
-#app.form1 .ig .ir.dt .cw>input{padding:0 2px!important;text-align:center;font-size:15px;line-height:40px}
-#app.form1 .ig #f_title{margin:0;min-height:113px!important;resize:none;overflow:hidden;line-height:1.45;display:block;padding-top:9px;padding-bottom:9px}
-#app.form1 .ig #f_setlist{margin:0;height:96px;resize:none}
+:is(#app,.gapp).form1 input:not([type=checkbox]):not([type=radio]):not([type=file]),:is(#app,.gapp).form1 textarea,:is(#app,.gapp).form1 select,:is(#app,.gapp).form1 .msb{border:1px solid transparent!important;box-shadow:0 1px 6px rgba(21,23,31,.16)!important;border-radius:10px;background:var(--surface)!important}
+:is(#app,.gapp).form1 input:focus,:is(#app,.gapp).form1 textarea:focus,:is(#app,.gapp).form1 select:focus{border-color:var(--accent)!important;outline:none}
+:is(#app,.gapp).form1 .ig .ir input,:is(#app,.gapp).form1 .ig .ir select,:is(#app,.gapp).form1 .ig .mvrow input{width:100%;height:42px;margin:0;padding-top:9px;padding-bottom:9px}
+:is(#app,.gapp).form1 .ig select{-webkit-appearance:none;appearance:none}
+:is(#app,.gapp).form1 .ig .ir.dt .cw>input{padding:0 2px!important;text-align:center;font-size:15px;line-height:40px}
+:is(#app,.gapp).form1 .ig #f_title{margin:0;min-height:113px!important;resize:none;overflow:hidden;line-height:1.45;display:block;padding-top:9px;padding-bottom:9px}
+:is(#app,.gapp).form1 .ig #f_setlist{margin:0;height:96px;resize:none}
 .ig .status,.ig .hint{margin:0}
 .ig .status:empty{display:none}
 .ig #moreVenues:empty{display:none}
@@ -5468,12 +5469,12 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .seg2 button{flex:1;height:40px;border:0;border-radius:10px;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
 .seg2 button[aria-pressed="true"]{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 /* ボタン: 枠線なしで影を付ける(濃い色・赤のボタンは色そのまま) */
-#app.form1 .btn{border-color:transparent;box-shadow:0 2px 8px rgba(21,23,31,.18)}
-#app.form1 .btn.sec{box-shadow:0 1px 6px rgba(21,23,31,.18)}
-#app.form1 .btn:disabled{box-shadow:0 1px 4px rgba(21,23,31,.12)}
-#app.form1 #addVenue{margin:0}
-#app.form1 .cw>.cx{top:50%;margin-top:-14px}
-#app.form1 .cw:has(>textarea#f_title)>.cx,#app.form1 .cw:has(>textarea#f_setlist)>.cx,#app.form1 .cw:has(>textarea#artIn)>.cx{top:7px;margin-top:0}
+:is(#app,.gapp).form1 .btn{border-color:transparent;box-shadow:0 2px 8px rgba(21,23,31,.18)}
+:is(#app,.gapp).form1 .btn.sec{box-shadow:0 1px 6px rgba(21,23,31,.18)}
+:is(#app,.gapp).form1 .btn:disabled{box-shadow:0 1px 4px rgba(21,23,31,.12)}
+:is(#app,.gapp).form1 #addVenue{margin:0}
+:is(#app,.gapp).form1 .cw>.cx{top:50%;margin-top:-14px}
+:is(#app,.gapp).form1 .cw:has(>textarea#f_title)>.cx,:is(#app,.gapp).form1 .cw:has(>textarea#f_setlist)>.cx,:is(#app,.gapp).form1 .cw:has(>textarea#artIn)>.cx{top:7px;margin-top:0}
 </style>
 <script>
 (function(){
@@ -5535,27 +5536,27 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 </script>
 <style id="form2">
 /* 設定・一括登録・一括編集を入力画面と同じ見た目に */
-#app:not(.form1) input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),#app:not(.form1) textarea,#app:not(.form1) select,#app:not(.form1) .msb{border:1px solid transparent!important;border-radius:10px;background-color:var(--surface)!important;box-shadow:0 1px 6px rgba(21,23,31,.16)!important}
-#app:not(.form1) input:focus,#app:not(.form1) textarea:focus,#app:not(.form1) select:focus{border-color:var(--accent)!important;outline:none}
-#app:not(.form1) select{-webkit-appearance:none;appearance:none;padding-right:30px;color:var(--ink);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='7'%3E%3Cpath d='M0 0h8L4 7z' fill='%235e6372'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 13px center!important}
-#app .btn.sec{border-color:transparent;box-shadow:0 1px 6px rgba(21,23,31,.18)}
-#app:not(.form1) .btn:not(.sec):not(:disabled){box-shadow:0 2px 8px rgba(21,23,31,.18)}
-#app .seg{border:0;background:none;gap:8px;box-shadow:none;padding:0}
-#app .seg button{border:1px solid transparent;box-shadow:0 1px 6px rgba(21,23,31,.18);font-weight:700}
-#app .bedit input,#app .bedit select{height:42px}
-#app .bedit .cw>.cx{top:50%;margin-top:-14px}
-#app .bedit .cw:has(>textarea[data-k=title])>.cx{top:11px;margin-top:0}
-#app .bedit textarea[data-k=title]{min-height:113px!important;height:113px;line-height:1.45;padding-top:9px;padding-bottom:9px}
-#app .bedit input[data-dw]{padding:0 2px!important;text-align:center}
+:is(#app,.gapp):not(.form1) input:not([type=checkbox]):not([type=radio]):not([type=file]):not(.search),:is(#app,.gapp):not(.form1) textarea,:is(#app,.gapp):not(.form1) select,:is(#app,.gapp):not(.form1) .msb{border:1px solid transparent!important;border-radius:10px;background-color:var(--surface)!important;box-shadow:0 1px 6px rgba(21,23,31,.16)!important}
+:is(#app,.gapp):not(.form1) input:focus,:is(#app,.gapp):not(.form1) textarea:focus,:is(#app,.gapp):not(.form1) select:focus{border-color:var(--accent)!important;outline:none}
+:is(#app,.gapp):not(.form1) select{-webkit-appearance:none;appearance:none;padding-right:30px;color:var(--ink);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='7'%3E%3Cpath d='M0 0h8L4 7z' fill='%235e6372'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 13px center!important}
+:is(#app,.gapp) .btn.sec{border-color:transparent;box-shadow:0 1px 6px rgba(21,23,31,.18)}
+:is(#app,.gapp):not(.form1) .btn:not(.sec):not(:disabled){box-shadow:0 2px 8px rgba(21,23,31,.18)}
+:is(#app,.gapp) .seg{border:0;background:none;gap:8px;box-shadow:none;padding:0}
+:is(#app,.gapp) .seg button{border:1px solid transparent;box-shadow:0 1px 6px rgba(21,23,31,.18);font-weight:700}
+:is(#app,.gapp) .bedit input,:is(#app,.gapp) .bedit select{height:42px}
+:is(#app,.gapp) .bedit .cw>.cx{top:50%;margin-top:-14px}
+:is(#app,.gapp) .bedit .cw:has(>textarea[data-k=title])>.cx{top:11px;margin-top:0}
+:is(#app,.gapp) .bedit textarea[data-k=title]{min-height:113px!important;height:113px;line-height:1.45;padding-top:9px;padding-bottom:9px}
+:is(#app,.gapp) .bedit input[data-dw]{padding:0 2px!important;text-align:center}
 .bsec{font-size:14px;font-weight:700;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line)}
 .bedit>.bsec:first-child{margin-top:0;padding-top:0;border-top:0}
 .ig.badd1{margin-bottom:12px}
 .ig.badd1 .btn{margin:0!important}
 .ig.badd1 .bhint{margin:0}
-#app>.card.acc{margin:0 0 12px;border:0;border-radius:16px;box-shadow:0 2px 10px rgba(21,23,31,.09)}
+:is(#app,.gapp)>.card.acc{margin:0 0 12px;border:0;border-radius:16px;box-shadow:0 2px 10px rgba(21,23,31,.09)}
 .bedit{padding-top:14px!important}
 .bsec:first-child{padding-top:0}
-#app .bedit textarea{resize:none}
+:is(#app,.gapp) .bedit textarea{resize:none}
 .qrow{align-items:center}
 .qrow .search{height:46px;border-radius:12px;margin-top:0}
 .qrow .fbtn{height:46px;width:46px;border-radius:12px;margin-top:0}
@@ -5607,8 +5608,8 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 <style>.sortrow:has(#dirToggle){margin-top:0;margin-bottom:10px}</style>
 <style id="darkShadow">
 /* 黒・赤の背景のボタンの影 */
-#app .btn:not(.sec):not(.danger):not(#del):not(:disabled),.fsheet #fsDone,#app .seg button.on,.fsheet button.on,#fab{box-shadow:0 1px 6px rgba(21,23,31,.18)!important}
-#app #del:not(:disabled){box-shadow:0 1px 6px rgba(21,23,31,.18)!important}
+:is(#app,.gapp) .btn:not(.sec):not(.danger):not(#del):not(:disabled),.fsheet #fsDone,:is(#app,.gapp) .seg button.on,.fsheet button.on,#fab{box-shadow:0 1px 6px rgba(21,23,31,.18)!important}
+:is(#app,.gapp) #del:not(:disabled){box-shadow:0 1px 6px rgba(21,23,31,.18)!important}
 </style>
 <style>body:has(#fsheet:not([hidden])) .tabbar{visibility:hidden!important}</style>
 <style>.tabbar button[data-tab].press,.tabbar button[data-tab].prel{scale:none!important;transition:opacity .18s ease-out!important}</style>
@@ -5621,21 +5622,21 @@ body:not(.tabs-top)>.tabbar button[data-tab]{will-change:opacity}
 .msb{border:1px solid transparent!important;border-radius:10px;background-color:var(--surface)!important;box-shadow:0 1px 6px rgba(21,23,31,.16)!important}</style>
 <style id="calFix">
 /* 並び替えの下の余白を上と同じにする(カレンダー・地図) */
-#app .cal-head,#app .mapmode{margin-top:10px}
+:is(#app,.gapp) .cal-head,:is(#app,.gapp) .mapmode{margin-top:10px}
 /* 月の切り替えボタンは、件数が多くても改行しない */
-#app .cal-head{flex-wrap:nowrap;gap:6px}
-#app .cal-ym{gap:4px;min-width:0}
-#app .cal-ym select.cal-sel{padding:0 20px 0 8px!important;background-position:right 7px center!important}
-#app .cal-mc{margin-left:4px}
-#app .cal-nav{flex:none;gap:4px}
-#app .cal-nav button{border-color:transparent;box-shadow:0 1px 4px rgba(21,23,31,.14);white-space:nowrap;padding-left:10px;padding-right:10px;min-width:34px}
-@media (max-width:350px){#app .cal-head{gap:4px}#app .cal-ym{gap:2px}#app .cal-ym select.cal-sel{padding:0 15px 0 5px!important;background-position:right 4px center!important}#app .cal-nav{gap:2px}#app .cal-nav button{padding-left:6px;padding-right:6px;min-width:28px}}
+:is(#app,.gapp) .cal-head{flex-wrap:nowrap;gap:6px}
+:is(#app,.gapp) .cal-ym{gap:4px;min-width:0}
+:is(#app,.gapp) .cal-ym select.cal-sel{padding:0 20px 0 8px!important;background-position:right 7px center!important}
+:is(#app,.gapp) .cal-mc{margin-left:4px}
+:is(#app,.gapp) .cal-nav{flex:none;gap:4px}
+:is(#app,.gapp) .cal-nav button{border-color:transparent;box-shadow:0 1px 4px rgba(21,23,31,.14);white-space:nowrap;padding-left:10px;padding-right:10px;min-width:34px}
+@media (max-width:350px){:is(#app,.gapp) .cal-head{gap:4px}:is(#app,.gapp) .cal-ym{gap:2px}:is(#app,.gapp) .cal-ym select.cal-sel{padding:0 15px 0 5px!important;background-position:right 4px center!important}:is(#app,.gapp) .cal-nav{gap:2px}:is(#app,.gapp) .cal-nav button{padding-left:6px;padding-right:6px;min-width:28px}}
 </style>
 <style id="segOne">
 /* 切り替えボタンは、自動入力の切り替えと同じ形式にそろえる */
 .seg2.mapmode,.seg2.tkseg{display:flex;gap:2px;padding:2px;border-radius:12px;background:var(--accent-soft)}
-.seg2.mapmode button,.seg2.tkseg button,#app .seg2 button{flex:1;height:40px;padding:0 4px;border:0;border-radius:10px;background:none;box-shadow:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
-.seg2.mapmode button.on,.seg2.tkseg button[aria-pressed="true"],#app .seg2 button.on,#app .seg2 button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.seg2.mapmode button,.seg2.tkseg button,:is(#app,.gapp) .seg2 button{flex:1;height:40px;padding:0 4px;border:0;border-radius:10px;background:none;box-shadow:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
+.seg2.mapmode button.on,.seg2.tkseg button[aria-pressed="true"],:is(#app,.gapp) .seg2 button.on,:is(#app,.gapp) .seg2 button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 /* 紐付けの登録済み: 5件以上はスクロール(4件半の高さ) */
 .allist.scroll{max-height:216px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 </style>
