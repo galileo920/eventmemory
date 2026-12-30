@@ -3808,7 +3808,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.7</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.8</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -4409,7 +4409,8 @@ function openForm(existing){
   $("#fab").style.display = "none"; document.querySelector(".tabbar").hidden = true;
   const v = k => esc(l[k] ?? "");
   $("#app").innerHTML = `
-    <div class="card" style="margin-top:12px">
+    ${existing ? photoCardHtml() : ""}
+    <div class="card">
       <h2>画像から自動入力</h2>
       <div class="scan">
         <label class="btn sec">撮影<input id="cam" type="file" accept="image/*" capture="environment"></label>
@@ -4469,7 +4470,7 @@ function openForm(existing){
       <div class="lh"><label for="f_tags">タグ</label></div><div class="cw"><input id="f_tags" placeholder=" " autocomplete="off" value="${esc(tagsOf(l).join("、"))}"><button type="button" class="cx" data-clr="f_tags" aria-label="クリア">×</button></div>
       <div class="hint">ジャンルより細かい属性を、「、」で区切って複数入力できます(例: バンド、アイドル)</div>
     </div>
-    ${photoCardHtml()}
+    ${existing ? "" : photoCardHtml()}
     ${existing ? `<button class="btn danger" id="del">削除</button>` : ""}
     <div class="bbar"><div class="bbar-in"><button class="btn sec" id="cancel">キャンセル</button><button class="btn" id="save">${existing ? "保存" : "登録"}</button></div></div>
   `;
@@ -4909,6 +4910,7 @@ function renderBatch(){
   /* 写真がなくても、手入力で1件ずつ追加して、読み取り済みの分と一緒にまとめて登録できる */
   $("#bManual").onclick = () => {
     if(bRunning) return;
+    bItems.forEach(x => { x.open = false; });
     bItems.push({id: uid(), status: "ok", err: "", open: true, manual: true, f: bEmptyF()});
     bSetNote("", ""); bPersist(); bRefresh();
     const last = list.lastElementChild; if(last && last.scrollIntoView) last.scrollIntoView({block: "center", behavior: "smooth"});
@@ -4932,7 +4934,7 @@ function renderBatch(){
         if(bRunning){ bSetNote("err", "読み取り中です。終わってから、もう一度押してください。"); return; }
         const f = JSON.parse(JSON.stringify(bItems[i].f)); delete f._bad;
         const cp = {id: uid(), status: "ok", err: "", open: true, manual: true, f};
-        bItems[i].open = false;
+        bItems.forEach(x => { x.open = false; });
         bItems.splice(i + 1, 0, cp);
         bSetNote("", ""); bPersist(); bRefresh();
         const row = list.querySelector(`[data-btoggle="${cp.id}"]`), box = row && row.closest(".bitem");
@@ -4946,7 +4948,13 @@ function renderBatch(){
       return;
     }
     const tg = e.target.closest("[data-btoggle]");
-    if(tg){ const it = bItems.find(i => i.id === tg.dataset.btoggle); if(it){ it.open = !it.open; bRefresh(); } }
+    if(tg){ const it = bItems.find(i => i.id === tg.dataset.btoggle); if(it){
+      /* 開くときは、他の開いている入力欄を閉じる。上の欄が閉じても、押した行が同じ位置に残るようにする */
+      const open = !it.open, sc = tg.closest("#scroller"), y = tg.getBoundingClientRect().top;
+      if(open) bItems.forEach(x => { x.open = false; });
+      it.open = open; bPersist(); bRefresh();
+      const row = list.querySelector(`[data-btoggle="${it.id}"]`); if(row){ const d = row.getBoundingClientRect().top - y; if(sc) sc.scrollTop += d; else window.scrollBy(0, d); }
+    } }
   });
   list.addEventListener("keydown", e => { if((e.key === "Enter" || e.key === " ") && e.target.matches("[data-btoggle]")){ e.preventDefault(); e.target.click(); } });
   const onEdit = e => {
@@ -5465,6 +5473,7 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .ig.auto1>.card:not(.cur){display:none}
 .ig.auto1>.card>h2{display:none}
 .ig.auto1 .hint{margin-top:8px}
+.ig.auto1 .scan{margin-top:4px} /* 切り替えボタンの下の余白を、他の自動入力の方法にそろえる */
 .seg2{display:flex;gap:2px;padding:2px;border-radius:12px;background:var(--accent-soft)}
 .seg2 button{flex:1;height:40px;border:0;border-radius:10px;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
 .seg2 button[aria-pressed="true"]{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.14)}
