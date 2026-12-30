@@ -3806,7 +3806,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.0</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.4</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -5451,7 +5451,7 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 #app.form1 .ig .ir input,#app.form1 .ig .ir select,#app.form1 .ig .mvrow input{width:100%;height:42px;margin:0;padding-top:9px;padding-bottom:9px}
 #app.form1 .ig select{-webkit-appearance:none;appearance:none}
 #app.form1 .ig .ir.dt .cw>input{padding:0 2px!important;text-align:center;font-size:15px;line-height:40px}
-#app.form1 .ig #f_title{margin:0;min-height:42px!important;resize:none;overflow:hidden;line-height:1.45;display:block;padding-top:9px;padding-bottom:9px}
+#app.form1 .ig #f_title{margin:0;min-height:113px!important;resize:none;overflow:hidden;line-height:1.45;display:block;padding-top:9px;padding-bottom:9px}
 #app.form1 .ig #f_setlist{margin:0;height:96px;resize:none}
 .ig .status,.ig .hint{margin:0}
 .ig .status:empty{display:none}
@@ -5472,7 +5472,7 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 #app.form1 .btn:disabled{box-shadow:0 1px 4px rgba(21,23,31,.12)}
 #app.form1 #addVenue{margin:0}
 #app.form1 .cw>.cx{top:50%;margin-top:-14px}
-#app.form1 .cw:has(>textarea#f_setlist)>.cx,#app.form1 .cw:has(>textarea#artIn)>.cx{top:7px;margin-top:0}
+#app.form1 .cw:has(>textarea#f_title)>.cx,#app.form1 .cw:has(>textarea#f_setlist)>.cx,#app.form1 .cw:has(>textarea#artIn)>.cx{top:7px;margin-top:0}
 </style>
 <script>
 (function(){
@@ -5540,10 +5540,11 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 #app .btn.sec{border-color:transparent;box-shadow:0 1px 6px rgba(21,23,31,.18)}
 #app:not(.form1) .btn:not(.sec):not(:disabled){box-shadow:0 2px 8px rgba(21,23,31,.18)}
 #app .seg{border:0;background:none;gap:8px;box-shadow:none;padding:0}
-#app .seg button{border:1px solid transparent;box-shadow:0 1px 6px rgba(21,23,31,.18)}
+#app .seg button{border:1px solid transparent;box-shadow:0 1px 6px rgba(21,23,31,.18);font-weight:700}
 #app .bedit input,#app .bedit select{height:42px}
 #app .bedit .cw>.cx{top:50%;margin-top:-14px}
-#app .bedit textarea[data-k=title]{min-height:42px!important;height:64px}
+#app .bedit .cw:has(>textarea[data-k=title])>.cx{top:11px;margin-top:0}
+#app .bedit textarea[data-k=title]{min-height:113px!important;height:113px;line-height:1.45;padding-top:9px;padding-bottom:9px}
 #app .bedit input[data-dw]{padding:0 2px!important;text-align:center}
 .bsec{font-size:14px;font-weight:700;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line)}
 .bedit>.bsec:first-child{margin-top:0;padding-top:0;border-top:0}
@@ -5605,8 +5606,8 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 <style>.sortrow:has(#dirToggle){margin-top:0;margin-bottom:10px}</style>
 <style id="darkShadow">
 /* 黒・赤の背景のボタンの影 */
-#app .btn:not(.sec):not(.danger):not(#del):not(:disabled),.fsheet #fsDone,#app .seg button.on,.fsheet button.on,#fab{box-shadow:0 4px 12px rgba(21,23,31,.38)!important}
-#app #del:not(:disabled){box-shadow:0 4px 12px rgba(21,23,31,.38)!important}
+#app .btn:not(.sec):not(.danger):not(#del):not(:disabled),.fsheet #fsDone,#app .seg button.on,.fsheet button.on,#fab{box-shadow:0 1px 6px rgba(21,23,31,.18)!important}
+#app #del:not(:disabled){box-shadow:0 1px 6px rgba(21,23,31,.18)!important}
 </style>
 <style>body:has(#fsheet:not([hidden])) .tabbar{visibility:hidden!important}</style>
 <style>.tabbar button[data-tab].press,.tabbar button[data-tab].prel{scale:none!important;transition:opacity .18s ease-out!important}</style>
@@ -5617,5 +5618,17 @@ body:not(.tabs-top)>.tabbar button[data-tab]{will-change:opacity}
 </style>
 <style>/* スワイプ中に見える隣の画面の選択欄も同じ見た目に */
 .msb{border:1px solid transparent!important;border-radius:10px;background-color:var(--surface)!important;box-shadow:0 1px 6px rgba(21,23,31,.16)!important}</style>
+<style id="calFix">
+/* 並び替えの下の余白を上と同じにする(カレンダー・地図) */
+#app .cal-head,#app .mapmode{margin-top:10px}
+/* 月の切り替えボタンは、件数が多くても改行しない */
+#app .cal-head{flex-wrap:nowrap;gap:6px}
+#app .cal-ym{gap:4px;min-width:0}
+#app .cal-ym select.cal-sel{padding:0 20px 0 8px!important;background-position:right 7px center!important}
+#app .cal-mc{margin-left:0}
+#app .cal-nav{flex:none;gap:4px}
+#app .cal-nav button{border-color:transparent;box-shadow:0 1px 4px rgba(21,23,31,.14);white-space:nowrap;padding-left:10px;padding-right:10px;min-width:34px}
+@media (max-width:350px){#app .cal-head{gap:4px}#app .cal-ym{gap:2px}#app .cal-ym select.cal-sel{padding:0 15px 0 5px!important;background-position:right 4px center!important}#app .cal-nav{gap:2px}#app .cal-nav button{padding-left:6px;padding-right:6px;min-width:28px}}
+</style>
 </body>
 </html>
