@@ -3898,7 +3898,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.17</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.18</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -5304,7 +5304,7 @@ input[data-dw]{-webkit-appearance:none;appearance:none;height:46px;display:block
     clearTimeout(col._t);
     col._t = setTimeout(() => { if(!sheet || !sheet.contains(col)) return; if(which !== "y") fix(col); if(which !== "d") buildDays(); head(); }, 140);
   }
-  function close(){ if(!sheet) return; clearTimeout(timer); sheet.remove(); sheet = null; document.body.style.overflow = prevOverflow; document.removeEventListener("keydown", onKey, true); if(tgt) tgt.blur(); }
+  function close(){ if(!sheet) return; document.querySelectorAll(".dwf").forEach(x => x.classList.remove("dwf")); clearTimeout(timer); sheet.remove(); sheet = null; document.body.style.overflow = prevOverflow; document.removeEventListener("keydown", onKey, true); if(tgt) tgt.blur(); }
   function onKey(e){ if(e.key === "Escape"){ e.stopPropagation(); close(); } }
   function commit(iso){
     const el = tgt; close(); if(!el) return;
@@ -5314,7 +5314,7 @@ input[data-dw]{-webkit-appearance:none;appearance:none;height:46px;display:block
   }
   const OKSVG = `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
   function openTime(el){
-    if(sheet) return; tgt = el;
+    if(sheet) return; tgt = el; el.classList.add("dwf");
     const m = /^(\d{2}):(\d{2})$/.exec(el.value) || [0, /open$/.test(el.id) ? "17" : "18", "00"]; /* 未入力のとき、開場は17:00・開演は18:00から始める */
     cur = {h: +m[1], n: +m[2]};
     sheet = document.createElement("div"); sheet.className = "dw";
@@ -5337,7 +5337,7 @@ input[data-dw]{-webkit-appearance:none;appearance:none;height:46px;display:block
   }
   /* 月日だけを選ぶホイール(年は問わない絞り込み用)。決定すると "MM-DD" をコールバックへ渡す。2月は29日まで選べる */
   function openMD(init, cb){
-    if(sheet) return; tgt = null;
+    if(sheet) return; tgt = null; const di = document.getElementById("dIn"); if(di) di.classList.add("dwf");
     const p = /^(\d{2})-(\d{2})$/.exec(init || ""), now = new Date();
     cur = {m: p ? +p[1] : now.getMonth() + 1, d: p ? +p[2] : now.getDate()};
     sheet = document.createElement("div"); sheet.className = "dw";
@@ -5360,7 +5360,7 @@ input[data-dw]{-webkit-appearance:none;appearance:none;height:46px;display:block
   }
   window.pickMonthDay = openMD;
   function open(el){
-    if(sheet) return; tgt = el;
+    if(sheet) return; tgt = el; el.classList.add("dwf");
     const now = new Date(), p = parse(el.value) || {y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate()};
     cur = {...p}; const lo = Math.min(1980, p.y), hi = Math.max(now.getFullYear() + 5, p.y);
     years = []; for(let y = lo; y <= hi; y++) years.push(y);
@@ -5551,7 +5551,7 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 :is(#app,.gapp).form1 .ig .ir input,:is(#app,.gapp).form1 .ig .ir select,:is(#app,.gapp).form1 .ig .mvrow input{width:100%;height:42px;margin:0;padding-top:9px;padding-bottom:9px}
 :is(#app,.gapp).form1 .ig select{-webkit-appearance:none;appearance:none}
 :is(#app,.gapp).form1 .ig .ir.dt .cw>input{padding:0 2px!important;text-align:center;font-size:15px;line-height:40px}
-:is(#app,.gapp).form1 .ig #f_title{margin:0;min-height:113px!important;resize:none;overflow:hidden;line-height:1.45;display:block;padding-top:9px;padding-bottom:9px}
+:is(#app,.gapp).form1 .ig #f_title{margin:0;min-height:113px!important;height:113px;resize:none;overflow-x:hidden;overflow-y:auto;line-height:1.45;display:block;padding-top:9px;padding-bottom:9px}
 :is(#app,.gapp).form1 .ig #f_setlist{margin:0;height:96px;resize:none}
 .ig .status,.ig .hint{margin:0}
 .ig .status:empty{display:none}
@@ -5620,16 +5620,8 @@ body:not(.tabs-top) .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
     const rest = [...main.children].filter(c => c.querySelector("input,select,textarea,button") || c.matches("input,select,textarea,button"));
     main.before(g1, g3, g4, g5, ...rest);
     main.remove();
-    grow();
-  }
-  function grow(){
-    const t = app.querySelector(".ig #f_title"); if(!t || !t.offsetParent) return;
-    if(t.dataset.v === t.value && t.dataset.w === String(t.clientWidth)) return;
-    t.style.height = "0"; t.style.height = (t.scrollHeight + 2) + "px"; t.dataset.v = t.value; t.dataset.w = String(t.clientWidth);
   }
   new MutationObserver(decorate).observe(app, {childList: true});
-  app.addEventListener("input", grow);
-  setInterval(grow, 400); /* 自動入力で値が入ったときも高さを合わせる */
   decorate();
 })();
 </script>
@@ -5719,6 +5711,10 @@ body:not(.tabs-top)>.tabbar button[data-tab]{will-change:opacity}
 </style>
 <style>/* スワイプ中に見える隣の画面の選択欄も同じ見た目に */
 .msb{border:1px solid transparent!important;border-radius:10px;background-color:var(--surface)!important;box-shadow:0 1px 6px rgba(21,23,31,.16)!important}</style>
+<style id="focusAll">
+/* 入力中・選択中の欄は、どの画面でも黒い枠(ダークテーマでは白)にそろえる */
+html body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,textarea:focus,select:focus,input.dwf,.msb[aria-expanded="true"]):not(#_):not(#__){border:1px solid var(--accent)!important;outline:none!important}
+</style>
 <style id="calFix">
 /* 並び替えの下の余白を上と同じにする(カレンダー・地図) */
 :is(#app,.gapp) .cal-head,:is(#app,.gapp) .mapmode{margin-top:10px}
