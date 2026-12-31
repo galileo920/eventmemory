@@ -3312,8 +3312,8 @@ function pmInit(){
       if(x >= 0 && x <= vw && y >= 0 && y <= vh) seen.push(name);
       order.push({name, n, x, y, dark: !on && t > 0.45});
     });
-    /* 数字は、全体表示では出さない。拡大して、画面内の数字がどれも重ならなくなったら、まとめて出す */
-    const boxes = order.filter(o => seen.includes(o.name)).map(o => { const w = String(o.n).length * 8 + 4; return [o.x - w / 2, o.y - 7, o.x + w / 2, o.y + 7]; });
+    /* 数字は、全体表示では出さない。拡大して、数字がどれも重ならなくなったら、まとめて出す。地図を動かしても切り替わらないよう、画面の外の都道府県も含めて、拡大率だけで決める */
+    const boxes = order.map(o => { const w = String(o.n).length * 8 + 4; return [o.x - w / 2, o.y - 7, o.x + w / 2, o.y + 7]; });
     const show = k > minK * 1.01 && !boxes.some((b, i) => boxes.some((c, j) => j > i && b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1]));
     ov.replaceChildren();
     paintAreas(!show);
@@ -3350,33 +3350,32 @@ function pmInit(){
     host.appendChild(areaLayer);
     PREFS.forEach((name, i) => { if(mapSel.includes(name)) host.appendChild(els[i + 1]); }); /* 選んでいる都道府県は、エリアの色より上に出す */
   }
-  /* 都道府県の数字を出せるまでは、エリアごとの件数を出す。位置は、画面内にある都道府県の中央(沖縄は九州の位置に含めない) */
-  function drawAreas(){
-    const list = [];
-    AREAS.forEach(a => {
-      let n = 0, pts = [];
-      PREFS.forEach((name, i) => {
-        if(AREA_OF[name] !== a) return;
-        n += mapCounts.get(name) || 0;
-        if(name !== "沖縄県") pts.push([PM_LAB[i + 1][0] * k + tx, PM_LAB[i + 1][1] * k + ty]);
-      });
-      pts = pts.filter(q => q[0] >= 0 && q[0] <= vw && q[1] >= 0 && q[1] <= vh);
-      if(!n || !pts.length) return;
-      list.push({n, dark: Math.sqrt(n / areaMax()) > 0.45, w: String(n).length * 8 + 4, h: 16, x: pts.reduce((t, q) => t + q[0], 0) / pts.length, y: pts.reduce((t, q) => t + q[1], 0) / pts.length});
+  /* エリアの数字の位置。地図を動かしたり拡大したりしても場所が変わらないよう、地図上の位置として決める(沖縄は九州の位置に含めない)。
+     全体表示の大きさで数字どうしが重なる分だけ、最初に一度ずらす */
+  let areaPos = null, areaPosK = 0;
+  function areaPositions(){
+    if(areaPos && areaPosK === minK) return areaPos;
+    const list = AREAS.map(a => {
+      const pts = PREFS.map((name, i) => AREA_OF[name] === a && name !== "沖縄県" ? PM_LAB[i + 1] : null).filter(Boolean);
+      return {a, x: pts.reduce((t, q) => t + q[0], 0) / pts.length * minK, y: pts.reduce((t, q) => t + q[1], 0) / pts.length * minK};
     });
-    /* 札どうしが重なるときは、重なりの小さい向きへ少しずつ離す */
+    const w = 36, h = 16;
     for(let loop = 0; loop < 60; loop++){
       let hit = false;
       list.forEach((p, i) => list.slice(i + 1).forEach(q => {
-        const ox = (p.w + q.w) / 2 + 2 - Math.abs(p.x - q.x), oy = (p.h + q.h) / 2 + 2 - Math.abs(p.y - q.y);
+        const ox = w + 2 - Math.abs(p.x - q.x), oy = h + 2 - Math.abs(p.y - q.y);
         if(ox <= 0 || oy <= 0) return;
         hit = true;
         if(ox < oy){ const d = (p.x < q.x ? -1 : 1) * ox / 2; p.x += d; q.x -= d; }
         else { const d = (p.y < q.y ? -1 : 1) * oy / 2; p.y += d; q.y -= d; }
       }));
-      list.forEach(p => { p.x = Math.min(vw - p.w / 2 - 2, Math.max(p.w / 2 + 2, p.x)); p.y = Math.min(vh - p.h / 2 - 2, Math.max(p.h / 2 + 2, p.y)); if(p.x + p.w / 2 > vw - 56 && p.y - p.h / 2 < 172) p.y = 172 + p.h / 2; /* 右上の拡大ボタンに隠れるときは、下へ逃がす */ });
       if(!hit) break;
     }
+    areaPosK = minK;
+    return areaPos = list.map(p => ({a: p.a, x: p.x / minK, y: p.y / minK}));
+  }
+  function drawAreas(){
+    const max = areaMax(), list = areaPositions().map(p => { const n = areaTotal(p.a); return {n, dark: Math.sqrt(n / max) > 0.45, x: p.x * k + tx, y: p.y * k + ty}; }).filter(o => o.n);
     list.forEach(o => {
       const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
       t.setAttribute("class", "pm-lab pm-area"); t.setAttribute("fill", o.dark ? "#fff" : "#15171f"); t.setAttribute("stroke", o.dark ? "rgba(15,70,40,.7)" : "rgba(255,255,255,.8)"); t.setAttribute("stroke-width", "2.5"); t.setAttribute("x", o.x); t.setAttribute("y", o.y); t.textContent = o.n;
@@ -3898,7 +3897,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.18</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.19</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
