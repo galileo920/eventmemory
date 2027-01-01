@@ -465,7 +465,7 @@ button.line{width:100%;text-align:left;cursor:pointer}
 .vmn small{display:block;font-size:12px;color:var(--sub)}
 .vms{flex:none;font-size:12px;color:var(--sub)}.vms.ok{color:var(--ok)}.vms.warn{color:var(--danger)}
 .vmedit{padding:10px 0 14px;border-bottom:1px solid var(--line)}
-.vmlist.vmscroll:not(:has(.vmedit)){max-height:470px;overflow-y:auto}
+.vmlist.vmscroll:not(:has(.vmedit)){overflow-y:auto} /* 高さは10件ぶん(下のfitRowsで行の高さから決める) */
 .jp-map.vm-map{height:280px}
 .alrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .alk{flex:none;font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
@@ -959,10 +959,28 @@ function aliasCardHtml(){
     <div id="alList">${aliasListHtml()}</div>
   </div>`;
 }
+/* 設定の一覧の枠を、ちょうど決めた件数ぶんの高さにする(紐付け=5件、会場マスタ=10件)。名前が折り返すと行の高さが変わるので実際の行から測る */
+const fitSeen = new WeakSet();
+const fitRows = box => {
+  const al = box.classList.contains("allist"), n = al ? 5 : 10;
+  const rows = box.querySelectorAll(al ? ":scope > .alrow" : ":scope > .vmrow");
+  let h = "";
+  if(rows.length > n && !box.querySelector(".vmedit")){
+    const d = rows[n].offsetTop - rows[0].offsetTop;
+    if(d <= 0) return; /* 閉じていて高さが測れないときは、表示されたときに測る */
+    h = d + "px";
+  }
+  if(box.style.maxHeight !== h) box.style.maxHeight = h;
+};
+const fitRO = new ResizeObserver(es => es.forEach(e => { const box = e.target.closest(".allist,.vmlist"); if(box) fitRows(box); }));
+new MutationObserver(() => document.querySelectorAll(".allist.scroll,.vmlist.vmscroll").forEach(box => {
+  if(!fitSeen.has(box)){ fitSeen.add(box); fitRO.observe(box); [...box.children].slice(0, 10).forEach(c => fitRO.observe(c)); }
+  fitRows(box);
+})).observe(document.body, {childList: true, subtree: true});
 function aliasListHtml(){
   const k = aliasShow === "venue" ? "venue" : "artist", keys = Object.keys(aliases[k] || {});
   const items = keys.map(o => `<div class="alrow"><span class="aln">${esc(o)} → ${esc(aliases[k][o])}</span><button type="button" class="alx" data-alk="${k}" data-alo="${esc(o)}" aria-label="削除">×</button></div>`).join("");
-  return `<label>登録済み(${keys.length}件)</label>${keys.length ? `<div class="allist${keys.length >= 5 ? " scroll" : ""}">${items}</div>` : `<div class="hint">登録はありません。</div>`}`;
+  return `<label>登録済み(${keys.length}件)</label>${keys.length ? `<div class="allist${keys.length >= 6 ? " scroll" : ""}">${items}</div>` : `<div class="hint">登録はありません。</div>`}`;
 }
 function bindAliasCard(rerender){
   $("#alOn").onchange = e => { try { localStorage.setItem(ALIAS_ON_LS, e.target.checked ? "1" : "0"); } catch(err){} rerender(); };
@@ -1067,7 +1085,7 @@ function venueCardHtml(){
     </div>
     <label style="display:flex;align-items:center;gap:8px;margin:10px 0 6px;font-size:15px;color:var(--ink)"><input type="checkbox" id="vmNone" style="width:22px;height:22px;flex:none;margin:0"${vmOnlyNone ? " checked" : ""}><span>位置情報の取得が必要なものだけ表示</span></label>
     <div class="hint" style="margin:0 0 4px">位置情報取得済み ${done} ／ 全${rows.length}会場${filtered || vmOnlyNone ? ` ／ 表示 ${shown.length}会場` : ""}</div>
-    <div class="vmlist${shown.length >= 10 ? " vmscroll" : ""}">${shown.length ? shown.map(row).join("") : `<div class="hint">${!rows.length ? "会場の入ったイベントがありません。" : filtered ? "該当する会場はありません。" : "取得が必要な会場はありません。"}</div>`}</div>
+    <div class="vmlist${shown.length >= 11 ? " vmscroll" : ""}">${shown.length ? shown.map(row).join("") : `<div class="hint">${!rows.length ? "会場の入ったイベントがありません。" : filtered ? "該当する会場はありません。" : "取得が必要な会場はありません。"}</div>`}</div>
   </div>`;
 }
 /* 緯度・経度は、eventmemory-map(Worker)がGoogleのPlaces APIで取得する。取得した緯度・経度は、保存期限(30日)に合わせて30日だけ端末に残し、
@@ -3897,7 +3915,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.19</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.20</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -5731,8 +5749,8 @@ html body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):focu
 .seg2.mapmode,.seg2.tkseg{display:flex;gap:2px;padding:2px;border-radius:12px;background:var(--accent-soft)}
 .seg2.mapmode button,.seg2.tkseg button,:is(#app,.gapp) .seg2 button{flex:1;height:40px;padding:0 4px;border:0;border-radius:10px;background:none;box-shadow:none;font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
 .seg2.mapmode button.on,.seg2.tkseg button[aria-pressed="true"],:is(#app,.gapp) .seg2 button.on,:is(#app,.gapp) .seg2 button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
-/* 紐付けの登録済み: 5件以上はスクロール(4件半の高さ) */
-.allist.scroll{max-height:216px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+/* 紐付けの登録済み: 6件以上はスクロール(高さは5件ぶん。下のfitRowsで行の高さから決める) */
+.allist.scroll{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 </style>
 </body>
 </html>
