@@ -3933,7 +3933,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.21</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.23</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -4142,13 +4142,13 @@ function tkHead(x, E, px, py, maxW, size, lines, sub, subSize, gap, color = "#1d
     tkText(x, title.slice(0, q).trim(), cx, py, size, color, 700, "center");
     tkText(x, title.slice(q), cx, end, size, color, 700, "center");
   } else if(title) end = tkWrap(x, title, cx, py, maxW, size, lines, color, 700, "center");
-  if(E.title && E.artists && tkFits(x, E.artists, subSize, maxW)) tkText(x, E.artists, px + maxW / 2, end + gap, subSize, sub, 500, "center");
+  if(E.title && E.artists && tkFits(x, E.artists, subSize, maxW, 700)) tkText(x, E.artists, px + maxW / 2, end + gap, subSize, sub, 700, "center");
 }
 function tkPaper(E){
   const c = document.createElement("canvas"); c.width = 1600; c.height = 680;
   const x = c.getContext("2d"), ink = "#000", cut = 1200, W = cut - 110, m = 1400;
   x.fillStyle = "#f8f3e6"; tkRound(x, 0, 0, 1600, 680, 24); x.fill();
-  tkHead(x, E, 56, 128, W, 60, 2, ink, 32, 68, ink);
+  tkHead(x, E, 56, 128, W, 60, 2, ink, 44, 68, ink);
   if(E.venueOnly) tkWrap(x, E.venueOnly, 56, 362, W, 62, 1, ink, 700);
   if(E.date) tkText(x, `${E.dateJa}(${E.dowJa})`, 56, 444, 62, ink, 700);
   const times = [E.open && `${E.openLabel || "開場"} ${E.open}`, E.start && `${E.startLabel || "開演"} ${E.start}`].filter(Boolean).join("　");
@@ -4158,10 +4158,27 @@ function tkPaper(E){
   [E.seatType, E.price].filter(Boolean).forEach((v, i) => { tkFont(x, 44, 700); lw = Math.max(lw, Math.min(x.measureText(v).width, 560)); tkText(x, v, 56, 580 + i * 56, 44, ink, 700, "left", 560); });
   if(E.seat) tkText(x, E.seat, cut - 56, 580, 44, ink, 700, "right", cut - 112 - (lw ? lw + 48 : 0));
   tkDash(x, cut, 0, cut, 680, "#a79d88");
-  if(E.date) tkText(x, E.dateJa, m, 190, 40, ink, 700, "center", 340);
-  if(E.start) tkText(x, `${E.startLabel || "開演"} ${E.start}`, m, 244, 28, ink, 500, "center", 340);
-  if(E.seatType) tkText(x, E.seatType, m, 410, 36, ink, 700, "center", 340);
-  if(E.seat) tkText(x, E.seat, m, E.seatType ? 472 : 440, 40, ink, 700, "center", 340);
+  /* 半券は会場・日付・開演・席種・座席を、同じ書体と大きさでそろえる。長い会場名・座席は文字を縮めずに折り返す */
+  const SS = 32, SL = 44;
+  const wrapStub = v => {
+    if(!v) return [];
+    tkFont(x, SS, 700);
+    const out = []; let cur = "";
+    for(const w of v.split(/\s+/).filter(Boolean)){ /* 空白で区切れるところを優先して折り返す */
+      const next = cur ? cur + " " + w : w;
+      if(x.measureText(next).width <= 360){ cur = next; continue; }
+      if(cur) out.push(cur);
+      const p = tkLines(x, w, 360); cur = p.pop(); out.push(...p);
+    }
+    if(cur) out.push(cur);
+    return out.length > 3 ? [out[0], out[1], out.slice(2).join(" ")] : out;
+  };
+  const st = (v, py) => tkText(x, v, m, py, SS, ink, 700, "center", 360);
+  const vn = wrapStub(E.venueOnly);
+  vn.forEach((t, i) => st(t, 184 - (vn.length - 1 - i) * SL));
+  if(E.date) st(E.dateJa, 232);
+  if(E.start) st(`${E.startLabel || "開演"} ${E.start}`, 280);
+  [...wrapStub(E.seatType), ...wrapStub(E.seat)].forEach((t, i) => st(t, 420 + i * SL));
   return c;
 }
 function tkDigital(E){
