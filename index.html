@@ -3933,7 +3933,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.26</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.27</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -4575,6 +4575,7 @@ function openForm(existing){
     <div class="card">
       <h2>キーワードから自動入力</h2>${getSet().searchKey ? `
       <div class="cw"><input id="kwIn" enterkeyhint="search" autocomplete="off" aria-label="キーワード" placeholder="例: イベント名 2025 会場名"><button type="button" class="cx" data-clr="kwIn" aria-label="クリア">×</button></div>
+      <button type="button" class="btn sec" id="kwFill">入力済みの内容を入れる</button>
       <button type="button" class="btn" id="kwGo">検索して候補を出す</button>
       <div class="status" id="stKw"></div>
       <div id="kwRes"></div>
@@ -4729,6 +4730,14 @@ function openForm(existing){
     let busy = false;
     const sync = () => { go_.disabled = busy || !kw.value.trim(); };
     kw.addEventListener("input", sync); sync();
+    /* 入力済みの出演者(先頭の2組)・日付・会場を、キーワード欄に入れる */
+    $("#kwFill").onclick = () => {
+      const p = dateParts($("#f_date").value);
+      const words = [...readArtists().filter(Boolean).slice(0, 2), p ? `${+p.y}/${+p.m}/${+p.d}` : "", $("#f_venue").value.trim()].filter(Boolean).join(" ");
+      if(!words){ sst.className = "status err"; sst.textContent = "先に出演者・日付・会場のいずれかを入力してください。"; return; }
+      kw.value = words; kw.dispatchEvent(new Event("input", {bubbles: true}));
+      sst.className = "status"; sst.textContent = "";
+    };
     kw.addEventListener("keydown", e => { if(e.key === "Enter" && !e.isComposing){ e.preventDefault(); kw.blur(); if(!go_.disabled) go_.click(); } });
     const str = v => String(v == null ? "" : v).trim();
     const ticketsOf = x => {
