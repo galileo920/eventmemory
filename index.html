@@ -3108,7 +3108,7 @@ function fillCal(rows){
   const yrs = rows.map(l => +String(l.date || "").slice(0, 4)).filter(Boolean), y0 = Math.min(calY, now.getFullYear(), ...yrs), y1 = Math.max(calY, now.getFullYear(), ...yrs);
   let yo = ""; for(let y = y1; y >= y0; y--) yo += `<option value="${y}"${y === calY ? " selected" : ""}>${y}年</option>`;
   let mo = ""; for(let m = 0; m < 12; m++) mo += `<option value="${m}"${m === calM ? " selected" : ""}>${m + 1}月</option>`;
-  box.innerHTML = `<div class="cal-head"><span class="cal-ym"><select class="cal-sel" id="calYSel" aria-label="年">${yo}</select><select class="cal-sel" id="calMSel" aria-label="月">${mo}</select><span class="cal-mc">${monthRows.length}件</span></span><span class="cal-nav"><button type="button" class="arw" id="calPrev" aria-label="前の月">‹</button><button type="button" class="arw" id="calNext" aria-label="次の月">›</button><button type="button" id="calToday">今日</button></span></div><div class="cal-clip" id="calClip"><div class="cal-track"><div class="cal-pane"><div class="cal-grid">${gPrev}</div></div><div class="cal-pane cur"><div class="cal-grid">${g}</div></div><div class="cal-pane"><div class="cal-grid">${gNext}</div></div></div></div>
+  box.innerHTML = `<div class="cal-card"><div class="cal-head"><span class="cal-ym"><select class="cal-sel" id="calYSel" aria-label="年">${yo}</select><select class="cal-sel" id="calMSel" aria-label="月">${mo}</select><span class="cal-mc">${monthRows.length}件</span></span><span class="cal-nav"><button type="button" class="arw" id="calPrev" aria-label="前の月">‹</button><button type="button" class="arw" id="calNext" aria-label="次の月">›</button><button type="button" id="calToday">今日</button></span></div><div class="cal-clip" id="calClip"><div class="cal-track"><div class="cal-pane"><div class="cal-grid">${gPrev}</div></div><div class="cal-pane cur"><div class="cal-grid">${g}</div></div><div class="cal-pane"><div class="cal-grid">${gNext}</div></div></div></div></div>
     <div class="cal-day">${evs.length}件</div>
     ${evs.length ? evs.map(calCardHtml).join("") : `<div class="empty" style="padding:24px 12px">${calSel ? "この日" : "この月"}に登録されているイベントはありません</div>`}
     ${undated ? `<div class="hint" style="text-align:center;margin-top:12px">日付未設定のイベント(${undated}件)は、カレンダーに表示されません。</div>` : ""}`;
@@ -3933,7 +3933,7 @@ function renderSettings(){
       <button class="btn danger" id="wipe">全データを削除</button>
       <div class="status" id="wst"></div>
     </div>
-    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.23</div>
+    <div class="hint" style="text-align:center">イベント件数: ${loaded ? lives.length : "読み込み中"} ／ Ver:1.58.26</div>
   `;
   makeAccordion();
   document.querySelectorAll("#app [data-tp]").forEach(b => b.onclick = () => {
@@ -5789,6 +5789,26 @@ html body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):focu
 .algrp .alrow{padding:2px 0 2px 8px;border-bottom:0;font-size:15px}
 /* 紐付けの登録済み: 現在の名前が6組以上はスクロール(高さは5組ぶん。下のfitRowsで高さから決める) */
 .allist.scroll{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+</style>
+<style id="calCard">
+/* カレンダー: 年月と日付の枡を1枚の影カードにまとめる(枡の枠線なし・選んだ日は丸) */
+.cal-card{margin-top:10px;padding:10px 8px 8px;background:var(--surface);border-radius:18px;box-shadow:0 2px 12px rgba(21,23,31,.10)}
+:is(#app,.gapp) .cal-card .cal-head{margin:0 0 6px}
+:is(#app,.gapp) .cal-card .cal-ym{gap:4px}
+:is(#app,.gapp) .cal-card .cal-ym select.cal-sel{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='7'%3E%3Cpath d='M0 0h8L4 7z' fill='%235e6372'/%3E%3C/svg%3E")!important;-webkit-appearance:none;appearance:none;height:36px;padding:0 19px 0 7px!important;font-size:18px;font-weight:700;background-color:var(--surface)!important;background-position:right 6px center!important;background-repeat:no-repeat!important;border:1px solid transparent!important;border-radius:10px;box-shadow:0 1px 5px rgba(21,23,31,.18)!important}
+:is(#app,.gapp) .cal-card .cal-nav{gap:2px}
+:is(#app,.gapp) .cal-card .cal-nav button{height:34px;border:0;box-shadow:none;background:none}
+:is(#app,.gapp) .cal-card .cal-nav button#calToday{background:var(--surface);box-shadow:0 1px 5px rgba(21,23,31,.18);font-weight:700;padding:0 12px}
+.cal-card .cal-grid{gap:2px 0}
+.cal-card .cal-cell{min-height:48px;padding:1px 0 3px;background:none;border:0;border-radius:10px}
+.cal-card .cal-cell .n{width:30px;height:30px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px}
+.cal-card .cal-grid>:nth-child(7n+1) .n{color:var(--danger)}
+.cal-card .cal-grid>:nth-child(7n) .n{color:var(--g-exhibit)}
+.cal-card .cal-cell.today .n{text-decoration:none;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.cal-card .cal-cell.sel .n{background:var(--accent);color:var(--accent-ink);font-weight:700;box-shadow:none}
+.cal-card .cal-cell .ds{margin-top:3px;gap:3px}
+.cal-card .cdot{width:6px;height:6px}
+@media (max-width:350px){:is(#app,.gapp) .cal-card .cal-ym select.cal-sel{font-size:16px;padding:0 14px 0 4px!important;background-position:right 3px center!important}:is(#app,.gapp) .cal-card .cal-nav button{padding-left:4px;padding-right:4px;min-width:28px}:is(#app,.gapp) .cal-card .cal-nav button#calToday{padding:0 8px}}
 </style>
 </body>
 </html>
